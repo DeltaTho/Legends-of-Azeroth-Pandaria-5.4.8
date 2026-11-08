@@ -343,6 +343,10 @@ PlayerbotAI::~PlayerbotAI()
 
     if (_aiObjectContext)
         delete _aiObjectContext;
+
+    // AC PlayerbotAI.cpp:247-248: a deleted AI leaves the AI map (DisablePlayerBot deleted it and left a dangling entry).
+    if (bot)
+        sPlayerbotsMgr->RemovePlayerbotAI(bot->GetGUID(), this);
 }
 
 // #173. Ported from AC Bot/PlayerbotAI.cpp:945-968 (IsAllowedCommand) and :577-788 (HandleCommand),
@@ -1282,7 +1286,7 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
         if (!bot->GetTransport() && !bot->GetVehicle() && bot->HasUnitState(UNIT_STATE_IGNORE_PATHFINDING))
             bot->ClearUnitState(UNIT_STATE_IGNORE_PATHFINDING);
 
-        // .botscenario transport tcheck= gate (research\transport-stage-design.md section 3.2):
+        // .botscenario transport tcheck= gate (internal notes transport-stage-design.md section 3.2):
         // makes the once-a-minutes-scale check timing deterministic for the harness on both cores.
         // No-op (false) for every bot without a running transport scenario.
         bool const forceTransportCheck = BotScenario::TransportCheckDue(bot);
