@@ -5,7 +5,7 @@ set(MODULES_LOADER_TEMPLATE "${CMAKE_SOURCE_DIR}/modules/ModulesLoader.cpp.in.cm
 
 # Fonction pour récupérer tous les sous-dossiers d'un répertoire donné
 function(get_subdirectories result curdir)
-    file(GLOB children LIST_DIRECTORIES true ${curdir}/*)
+    file(GLOB children CONFIGURE_DEPENDS LIST_DIRECTORIES true ${curdir}/*)
     set(subdirs "")
     foreach(child ${children})
         if(IS_DIRECTORY ${child})
@@ -24,7 +24,7 @@ set(VALID_MODULES "")
 foreach(MODULE ${MODULE_DIRS})
     if(IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${MODULE})
         # Vérifie qu'il contient des fichiers .cpp ou .h
-        file(GLOB_RECURSE MODULE_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/${MODULE}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/${MODULE}/*.h")
+        file(GLOB_RECURSE MODULE_SRC_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${MODULE}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/${MODULE}/*.h")
         if(MODULE_SRC_FILES)
             list(APPEND VALID_MODULES ${MODULE})
         endif()
@@ -42,7 +42,7 @@ foreach(MODULE ${VALID_MODULES})
     string(REPLACE "-" "_" MODULE_FUNC_NAME ${MODULE})
 
     # Récupération des fichiers source du module
-    file(GLOB_RECURSE MODULE_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/${MODULE}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/${MODULE}/*.h")
+    file(GLOB_RECURSE MODULE_SRC_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${MODULE}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/${MODULE}/*.h")
     list(APPEND MODULES_SOURCES ${MODULE_SRC_FILES})
 
     # Créer un groupe Visual Studio reflétant l'arborescence des fichiers

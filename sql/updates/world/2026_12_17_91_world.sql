@@ -1,0 +1,14 @@
+-- Azshara: 14470 Military Breakthrough, the map area of the SFG.
+-- Section G (coverage audit N3; lead of coder C1).
+--
+-- What the player sees: the quest has two objectives at Talrendis Point, Captain Grunwald slain and the SFG taken
+-- (item 49700, from the chest "SFG" 201572). Both map areas were tied to the kill, so both vanished when Grunwald died
+-- and none marked the SFG; after the kill the map showed nothing until the quest was complete. Now the second area
+-- belongs to the SFG and stays until it is looted.
+-- Sourced: TDB 12.1.0 quest_poi 14470: the area at (3474, -4900) is ObjectiveIndex 1, QuestObjectiveID 256954 (the
+-- SFG), the one at (3471, -4896) index 0, id 256953 (Grunwald); TDB 4.4.2 has the same two areas on its own objective
+-- ids. mop's quest_objective ids are 256953 / 256954 as retail's, and the chest stands at 3473.58, -4899.61 (mop spawn
+-- 170989 = both TDBs' 210210), which is the second area's point. Idx1 0 (kill) and 2 (turn-in, index -1) are right.
+-- The server loads quest_poi at start-up and the client caches it per session: restart, then relog.
+-- Idempotent: absolute UPDATE.
+UPDATE `quest_poi` SET `ObjectiveIndex` = 1, `QuestObjectiveId` = 256954 WHERE `QuestID` = 14470 AND `Idx1` = 1;

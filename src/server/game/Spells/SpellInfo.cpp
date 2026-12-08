@@ -2995,6 +2995,7 @@ bool SpellInfo::_IsPositiveEffect(uint8 effIndex, bool deep) const
                 case 62344: // Fists of Stone
                 case 61819: // Manabonked! (item)
                 case 61834: // Manabonked! (minigob)
+                case 68710: // Shrunkified (Azshara): a buff that can be clicked off; its slow is not on the caster
                 case 124315:// Meteor Slam
                     return true;
                 default:

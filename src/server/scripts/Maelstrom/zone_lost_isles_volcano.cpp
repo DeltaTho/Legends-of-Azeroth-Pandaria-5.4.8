@@ -23,7 +23,11 @@
 #include "TaskScheduler.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
+#include "CombatAI.h"
+#include "Group.h"
+#include "Chat.h"
 #include <list>
+#include <map>
 
 // Lost Isles (map 648), second half: Oomlot -> volcano -> Gallywix (#438, dev B2).
 //
@@ -48,8 +52,11 @@ namespace
     {
         QUEST_OLD_FRIENDS                   = 25023,
         QUEST_ZOMBIES_VS_ROCKET_BOOTS       = 24942,
+        QUEST_VOLCANOTH                     = 24958,
         QUEST_LETS_RIDE                     = 25100,
-        QUEST_WILD_MINE_CART_RIDE           = 25184
+        QUEST_WILD_MINE_CART_RIDE           = 25184,
+        QUEST_THE_SLAVE_PITS                = 25213,
+        QUEST_FINAL_CONFRONTATION           = 25251
     };
 
     enum LovolcCreatures
@@ -57,6 +64,7 @@ namespace
         NPC_OOMLOT_WARRIOR                  = 38531,
         NPC_GOBLIN_ZOMBIE                   = 38753,
         NPC_GOBLIN_ZOMBIE_2                 = 38816,    // second "Goblin Zombie" entry of the same field; also credits 38807 (SAI id0)
+        NPC_GOBLIN_ZOMBIE_NORD              = 38813,    // the Nord zombies of Rockin' Powder (24946); burn too (L4 EB2)
         NPC_SUPER_BOOSTER_ROCKET_BOOTS      = 38802,
         NPC_FLYING_BOMBER                   = 38929,
         NPC_SASSY_BOMBER_PASSENGER          = 38928,    // Sassy Hardwrench, seat 0 of the Flying Bomber (#457)
@@ -65,12 +73,21 @@ namespace
         NPC_CAULDRON_TRIGGER                = 41505,
         NPC_THRALL_GALLYWIX_DOCKS           = 39594,
         NPC_ULTIMATE_FOOTBOMB_UNIFORM_VEH   = 39598,
+        NPC_SASSY_HARDWRENCH                = 38387,
+        NPC_GIGANTIC_BUNNY                  = 39375,    // ELM General Purpose Bunny Gigantic, 14 on the KTC oil platform (32768)
 
-        // Ace/Izzy/Gobber follower copies that ride along in the Mine Cart (MoPCore npc_Chariot)
-        NPC_HOMIE_ACE_A                     = 34957,
-        NPC_HOMIE_IZZY_A                    = 34959,
-        NPC_HOMIE_ACE_B                     = 39199,
-        NPC_HOMIE_IZZY_B                    = 39205
+        // The personal followers of the labor mine that ride along in the Mine Cart (L5 B1/B2, DBC summon spells): the
+        // Kaja'Cola Greely 39199 (73603 / resummon 73648) and the freed homies of Morale Boost, each with its first-summon
+        // and its resummon entry - Ace 39198 / 39203 (73601 / 73608), Izzy 39200 / 39204 (73609 / 73610), Gobber 39201 /
+        // 39205 (73611 / 73612). The old list held the Kezan homies 34957 / 34959 and called Greely and Gobber "Ace" and
+        // "Izzy" (L5 hand-off H-L6).
+        NPC_FOLLOWER_GREELY                 = 39199,
+        NPC_FOLLOWER_ACE                    = 39198,
+        NPC_FOLLOWER_ACE_RESUMMONED         = 39203,
+        NPC_FOLLOWER_IZZY                   = 39200,
+        NPC_FOLLOWER_IZZY_RESUMMONED        = 39204,
+        NPC_FOLLOWER_GOBBER                 = 39201,
+        NPC_FOLLOWER_GOBBER_RESUMMONED      = 39205
     };
 
     enum LovolcSpells
@@ -79,6 +96,9 @@ namespace
         SPELL_BOOTS_DAMAGE_TRIGGER          = 72885,
         SPELL_BOOTS_VEHICLE_AURA            = 72887,
         SPELL_BOOTS_QUEST_AURA              = 72889,
+        SPELL_PARACHUTE                     = 73429,    // "Parachute" (The Pride of Kezan: feather fall)
+        SPELL_VOLCANOTH_ROPE_LADDER         = 73116,    // "Volcanoth!: Flying Bomber's Rope Ladder" (38929 template addon aura)
+        SPELL_OLD_FRIENDS_ROPE_LADDER       = 73149,    // "Old Friends: Flying Bomber's Rope Ladder" (retail's 38918 bomber)
         SPELL_OLD_FRIENDS_BIND              = 73135,    // "Quest Accept & Bind" (spell_target_position row exists)
         SPELL_CAULDRON_EFFECT_1             = 93569,
         SPELL_CAULDRON_EFFECT_2             = 71094,
@@ -92,6 +112,12 @@ namespace
         SPELL_PRINCE_UNLOAD_TOXIC_ASSETS    = 74000
     };
 
+    enum LovolcPlaces
+    {
+        MAP_LOST_ISLES                      = 648,
+        ZONE_LOST_ISLES                     = 4720
+    };
+
     enum LovolcCredits
     {
         CREDIT_MINE_CART_RIDDEN             = 39335,
@@ -102,6 +128,7 @@ namespace
     // added by the SQL file, wording from Wowpedia "Old Friends" (25023).
     enum LovolcSassyTexts
     {
+        SASSY_TEXT_GET_OVER_HERE            = 0,    // "$n, come on! Get over here!!!" (BT 38908, TDB), TextRange 5 by the SQL
         SASSY_TEXT_HANG_ON                  = 1,
         SASSY_TEXT_BEHIND_YOU               = 2,
         SASSY_TEXT_ON_FIRE                  = 3,
@@ -114,6 +141,7 @@ namespace
     // Trade Prince Gallywix 39582 / Thrall 39594 creature_text groups (already in the DB)
     enum LovolcPrinceTexts
     {
+        PRINCE_TEXT_SO_MONEY                = 0,    // "I'm so money!" (wiki: Revenue Stream)
         PRINCE_TEXT_ARRIVAL                 = 3,    // "I SEE THE TRAITOR IS HERE TO RESCUE YOU, WARCHIEF..."
         PRINCE_TEXT_MOOLAH_BACK             = 2,
         PRINCE_TEXT_TRIM_FAT                = 5,
@@ -191,8 +219,13 @@ namespace
             {
                 player->RemoveAurasDueToSpell(SPELL_BOOTS_VEHICLE_AURA);
                 player->RemoveAurasDueToSpell(SPELL_BOOTS_DAMAGE_TRIGGER);
-                if (Creature* boots = player->FindNearestCreature(NPC_SUPER_BOOSTER_ROCKET_BOOTS, 10.0f))
-                    boots->DespawnOrUnsummon();
+                // Only his own pair (walk LW5): another player's boots standing within reach stay.
+                std::list<Creature*> boots;
+                player->GetCreatureListWithEntryInGrid(boots, NPC_SUPER_BOOSTER_ROCKET_BOOTS, 10.0f);
+                for (Creature* pair : boots)
+                    if (TempSummon* summon = pair->ToTempSummon())
+                        if (summon->GetSummonerGUID() == player->GetGUID())
+                            summon->DespawnOrUnsummon();
             }
 
             return false;
@@ -200,7 +233,8 @@ namespace
     };
 
     // 72886 "Zombies vs. Super Booster Rocket Boots: Damage - Effect": the boots only hurt the
-    // plain Goblin Zombies 38753 and 38816 (not the headhunters or the named pygmies, Wowpedia 24942;
+    // Goblin Zombies 38753, 38816 and the Nord zombies 38813 (Wowhead npc 38813 comment 2011-03-24 [+2]: "one-shotted with
+    // the boots"; 72886's conditions list all three) - not the headhunters or the named pygmies, Wowpedia 24942;
     // #461 lane Y2: both entries share the zombie field and both credit 38807 on death in the
     // world data - t461 B01 build 87: 25 boot hits, all on 38753, 77 of the 162 zombies there are 38816) and stop
     // ticking once the caster no longer carries the boots' vehicle aura.
@@ -214,7 +248,8 @@ namespace
             {
                 Creature* creature = object ? object->ToCreature() : nullptr;
                 return !creature || !creature->IsAlive() ||
-                    (creature->GetEntry() != NPC_GOBLIN_ZOMBIE && creature->GetEntry() != NPC_GOBLIN_ZOMBIE_2);
+                    (creature->GetEntry() != NPC_GOBLIN_ZOMBIE && creature->GetEntry() != NPC_GOBLIN_ZOMBIE_2 &&
+                     creature->GetEntry() != NPC_GOBLIN_ZOMBIE_NORD);
             });
 
             if (Unit* caster = GetCaster())
@@ -230,6 +265,65 @@ namespace
         void Register() override
         {
             OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(lovolc_spell_boot_damage::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENTRY);
+        }
+    };
+
+    // 72891 "Super Booster Rocket Boots", the spell of the quest item 52013 (StartItem of 24942; Coach's "Coach, can I get
+    // some rocket boots?" hands out a new one): puts the player back into the boots after he left them, died or relogged
+    // (Wowhead 24942 comments 2011-02-20 "use these boots at the questgiver", 2013-01-28 "take off the boots... put them
+    // back on"). 72891 is a bare SCRIPT_EFFECT on the caster, limited by its area group 2463 (Lost Peak and the Oostan
+    // villages) like 72889; the script casts 72889, the same summon-and-ride Coach's accept uses (boots 38802 + ride 72887,
+    // whose spell_linked_spell starts the 72885 burn ticks). A pair the player just left is still standing in its 5 s
+    // VehicleAI dismiss; it goes first so there is only ever one (ours).
+    class lovolc_spell_super_booster_rocket_boots : public SpellScript
+    {
+        PrepareSpellScript(lovolc_spell_super_booster_rocket_boots);
+
+        bool Validate(SpellInfo const* /*spellInfo*/) override
+        {
+            return sSpellMgr->GetSpellInfo(SPELL_BOOTS_QUEST_AURA) != nullptr;
+        }
+
+        void HandleScript(SpellEffIndex /*effIndex*/)
+        {
+            Player* player = GetHitUnit() ? GetHitUnit()->ToPlayer() : nullptr;
+            if (!player || player->GetVehicle() || player->HasAura(SPELL_BOOTS_VEHICLE_AURA))
+                return;
+
+            std::list<Creature*> oldBoots;
+            player->GetCreatureListWithEntryInGrid(oldBoots, NPC_SUPER_BOOSTER_ROCKET_BOOTS, 50.0f);
+            for (Creature* boots : oldBoots)
+                if (TempSummon* summon = boots->ToTempSummon())
+                    if (summon->GetSummonerGUID() == player->GetGUID())
+                        summon->DespawnOrUnsummon();
+
+            player->CastSpell(player, SPELL_BOOTS_QUEST_AURA, true);
+        }
+
+        void Register() override
+        {
+            OnEffectHitTarget += SpellEffectFn(lovolc_spell_super_booster_rocket_boots::HandleScript, EFFECT_0, SPELL_EFFECT_SCRIPT_EFFECT);
+        }
+    };
+
+    // 72971 "Rockin' Powder Infused Rocket Boots" (item 52032, quest 24952 Rocket Boot Boost: the jump into the caldera to
+    // Hobart). Used while still riding a pair of Super Booster Rocket Boots, the jump ran on a vehicle passenger (walk LW5):
+    // the player steps out of the boots first (ours; VehicleAI dismisses them 5 s later).
+    class lovolc_spell_rockin_powder_rocket_boots : public SpellScript
+    {
+        PrepareSpellScript(lovolc_spell_rockin_powder_rocket_boots);
+
+        void LeaveBoots()
+        {
+            if (Unit* caster = GetCaster())
+                if (Unit* base = caster->GetVehicleBase())
+                    if (base->GetEntry() == NPC_SUPER_BOOSTER_ROCKET_BOOTS)
+                        caster->ExitVehicle();
+        }
+
+        void Register() override
+        {
+            BeforeCast += SpellCastFn(lovolc_spell_rockin_powder_rocket_boots::LeaveBoots);
         }
     };
 
@@ -257,7 +351,24 @@ namespace
         void PassengerBoarded(Unit* who, int8 /*seatId*/, bool apply) override
         {
             Player* player = who->ToPlayer();
-            if (!apply || !player || HasEscortState(STATE_ESCORT_ESCORTING))
+            if (!player)
+                return;
+
+            // Seats 1 (VehicleSeat 7567, the ladder) and 2 (7575, the back seat) carry CAN_CONTROL, so Vehicle::AddPassenger
+            // charmed the bomber to its rider and made his client the bomber's mover (Unit::SetCharmedBy, Unit.cpp:16865;
+            // 38929 is not in IsServerDrivenControlVehicle). The client's own movement then overwrites the escort's path
+            // (f97c60585, _core-issues C158). Take the control back, as zone_ashenvale_vehicles.cpp:285-314 does; plan R5
+            // keeps this in the zone script. The seat change at waypoint 19 passes here twice (off seat 1, onto seat 2).
+            if (!apply)
+            {
+                player->SetClientControl(player, true);
+                return;
+            }
+
+            if (me->GetCharmerGUID() == player->GetGUID())
+                player->SetClientControl(me, false);
+
+            if (HasEscortState(STATE_ESCORT_ESCORTING))
                 return;
 
             // The static bomber can be clicked by anyone; only fly players that took the quest.
@@ -311,7 +422,10 @@ namespace
                         if (Unit* passenger = kit->GetPassenger(1))
                             if (passenger->GetTypeId() == TYPEID_PLAYER)
                                 passenger->ChangeSeat(2, false);
-                    me->RemoveAurasDueToSpell(73149);
+                    // The player climbs from the ladder into the back seat: the ladder goes (L5 C1). Our bomber is 38929,
+                    // which wears the Volcanoth ladder 73116 from its template addon; 73149 is the one retail's 38918 wore.
+                    me->RemoveAurasDueToSpell(SPELL_VOLCANOTH_ROPE_LADDER);
+                    me->RemoveAurasDueToSpell(SPELL_OLD_FRIENDS_ROPE_LADDER);
                     break;
                 }
                 case 23:
@@ -362,7 +476,7 @@ namespace
                 return;
             }
 
-            if (TempSummon* sassy = me->SummonCreature(NPC_SASSY_BOMBER_PASSENGER, me->GetPositionX(), me->GetPositionY(), me->GetPositionZ(), me->GetOrientation(), TEMPSUMMON_TIMED_DESPAWN, Milliseconds(300000)))
+            if (TempSummon* sassy = me->SummonCreature(NPC_SASSY_BOMBER_PASSENGER, me->GetPositionX(), me->GetPositionY(), me->GetPositionZ(), me->GetOrientation(), TEMPSUMMON_TIMED_DESPAWN, Milliseconds(300000), me->GetPrivateObjectOwner()))
             {
                 _sassyGuid = sassy->GetGUID();
                 sassy->EnterVehicle(me, 0);
@@ -383,6 +497,57 @@ namespace
         }
     };
 
+    // Sassy Hardwrench 38928 on the rope ladder of the static Flying Bomber at the Lost Caldera (accessory of 371833, mask
+    // 16384): when Volcanoth dies she yells "$n, come on! Get over here!!!" to the player who killed him (wiki Volcanoth!
+    // "On victory"; text 38928/0, BT 38908, TDB; TextRange 5 by LI-Q2). Volcanoth stands in 8192 and Sassy in 16384, so
+    // neither can find the other, and by the time a death action runs the credited players have already flipped to 16384
+    // (L4 EB3). So she calls them herself: once a second she looks over the map's players and calls each one within 250 yd
+    // (the cave; Volcanoth lies ~76 yd from her) who has 24958 complete and was not called in the last 5 minutes - within a
+    // second of the kill (walk LW5: a line-of-sight trigger only fired once the player came within ~100 yd). A personal
+    // text reaches the player whatever his phase. The Sassy who rides a personal 25023 bomber never calls: her bomber is a
+    // summon, and its rider has 24958 rewarded anyway. Ours: the trigger.
+    struct lovolc_npc_sassy_bomber : public ScriptedAI
+    {
+        lovolc_npc_sassy_bomber(Creature* creature) : ScriptedAI(creature), _scanTimer(1000) { }
+
+        void MoveInLineOfSight(Unit* /*who*/) override { }
+
+        void UpdateAI(uint32 diff) override
+        {
+            if (_scanTimer > diff)
+            {
+                _scanTimer -= diff;
+                return;
+            }
+            _scanTimer = 1000;
+
+            Unit* bomber = me->GetVehicleBase();
+            if (!bomber || bomber->IsSummon())
+                return;
+
+            time_t const now = time(nullptr);
+            Map::PlayerList const& players = me->GetMap()->GetPlayers();
+            for (Map::PlayerList::const_iterator itr = players.begin(); itr != players.end(); ++itr)
+            {
+                Player* player = itr->GetSource();
+                if (!player || !player->IsAlive() || player->GetQuestStatus(QUEST_VOLCANOTH) != QUEST_STATUS_COMPLETE ||
+                    player->GetExactDist2d(me) > 250.0f)
+                    continue;
+
+                auto called = _called.find(player->GetGUID());
+                if (called != _called.end() && now < called->second + 5 * MINUTE)
+                    continue;
+
+                _called[player->GetGUID()] = now;
+                Talk(SASSY_TEXT_GET_OVER_HERE, player);
+            }
+        }
+
+    private:
+        uint32 _scanTimer;
+        std::map<ObjectGuid, time_t> _called;
+    };
+
     // Sassy Hardwrench 38928 (quest 25023 "Old Friends" giver, also the bomber's seat-0 passenger).
     // On accept the player gets the hearthstone bind (73135) and a personal Flying Bomber.
     class lovolc_npc_izzy_airplane : public CreatureScript
@@ -392,7 +557,7 @@ namespace
 
         CreatureAI* GetAI(Creature* creature) const override
         {
-            return new ScriptedAI(creature);
+            return new lovolc_npc_sassy_bomber(creature);
         }
 
         bool OnQuestAccept(Player* player, Creature* creature, Quest const* quest) override
@@ -403,8 +568,10 @@ namespace
             player->CastSpell(player, SPELL_OLD_FRIENDS_BIND, true);
 
             // Summoned by the player so that it shares the player's phase; the 38928 accessory
-            // (vehicle_template_accessory) joins seat 0 by itself.
-            if (TempSummon* bomber = player->SummonCreature(NPC_FLYING_BOMBER, creature->GetPositionX(), creature->GetPositionY(), creature->GetPositionZ(), creature->GetOrientation(), TEMPSUMMON_MANUAL_DESPAWN))
+            // (vehicle_template_accessory) joins seat 0 by itself. Private to him (L5 F17, coverage): other players neither
+            // see his bomber nor its Sassy, so nobody else can take 25023 from a Sassy flying away; the accessory and a Sassy
+            // seated by EnsureSassy are private to the same player (core 84609bcfb; EnsureSassy passes the owner on).
+            if (TempSummon* bomber = player->SummonCreature(NPC_FLYING_BOMBER, creature->GetPositionX(), creature->GetPositionY(), creature->GetPositionZ(), creature->GetOrientation(), TEMPSUMMON_MANUAL_DESPAWN, 0ms, player->GetGUID()))
                 player->EnterVehicle(bomber, 1);
 
             return false;
@@ -465,8 +632,8 @@ namespace
         }
     };
 
-    // Mine Cart 39341 (quest 25184 "Wild Mine Cart Ride" giver): the player (and the follower copies
-    // of Ace/Izzy/Gobber, if any) ride the Mine Cart vehicle 39329 down its 13-point path.
+    // Mine Cart 39341 (quest 25184 "Wild Mine Cart Ride" giver): the player (and his labor-mine followers Greely, Ace,
+    // Izzy and Gobber, if any) ride the Mine Cart vehicle 39329 down its 13-point path.
     class lovolc_npc_chariot : public CreatureScript
     {
     public:
@@ -474,41 +641,76 @@ namespace
 
         bool OnQuestAccept(Player* player, Creature* creature, Quest const* quest) override
         {
-            if (quest->GetQuestId() != QUEST_WILD_MINE_CART_RIDE)
+            if (quest->GetQuestId() == QUEST_WILD_MINE_CART_RIDE)
+                StartRide(player, creature);
+
+            return false;
+        }
+
+        // L6 F15: a player who lost the ride (logout, death or a teleport on the track) has the quest in his log and the
+        // cart offered him nothing (menu 11195 has no option; no '!' with the quest taken), so only abandoning brought the
+        // cart back. Talking to the cart with 25184 incomplete puts him in a new one (ours: retail's 73766 "Abandon Quest
+        // Check" is an orphan and no option text was sniffed).
+        bool OnGossipHello(Player* player, Creature* creature) override
+        {
+            if (player->GetQuestStatus(QUEST_WILD_MINE_CART_RIDE) != QUEST_STATUS_INCOMPLETE || player->GetVehicle() ||
+                !player->IsAlive())
                 return false;
+
+            player->PlayerTalkClass->SendCloseGossip();
+            StartRide(player, creature);
+            return true;
+        }
+
+    private:
+        static void StartRide(Player* player, Creature* creature)
+        {
+            // A cart left behind by an earlier ride of this player (still rolling to the end) goes first.
+            std::list<Creature*> oldCarts;
+            creature->GetCreatureListWithEntryInGrid(oldCarts, NPC_MINE_CART_VEHICLE, 400.0f);
+            for (Creature* old : oldCarts)
+                if (TempSummon* summon = old->ToTempSummon())
+                    if (summon->GetSummonerGUID() == player->GetGUID())
+                        summon->DespawnOrUnsummon();
 
             TempSummon* cart = player->SummonCreature(NPC_MINE_CART_VEHICLE, creature->GetPositionX(), creature->GetPositionY(), creature->GetPositionZ(), creature->GetOrientation(), TEMPSUMMON_MANUAL_DESPAWN);
             if (!cart)
-                return false;
+                return;
 
             cart->AddUnitState(UNIT_STATE_IGNORE_PATHFINDING);
             player->EnterVehicle(cart, 0);
 
-            int8 seat = 1;
             std::list<Unit*> followers;
             for (Unit* controlled : player->m_Controlled)
                 if (controlled->GetTypeId() == TYPEID_UNIT)
                     switch (controlled->GetEntry())
                     {
-                        case NPC_HOMIE_ACE_A:
-                        case NPC_HOMIE_ACE_B:
-                        case NPC_HOMIE_IZZY_A:
-                        case NPC_HOMIE_IZZY_B:
+                        case NPC_FOLLOWER_GREELY:
+                        case NPC_FOLLOWER_ACE:
+                        case NPC_FOLLOWER_ACE_RESUMMONED:
+                        case NPC_FOLLOWER_IZZY:
+                        case NPC_FOLLOWER_IZZY_RESUMMONED:
+                        case NPC_FOLLOWER_GOBBER:
+                        case NPC_FOLLOWER_GOBBER_RESUMMONED:
                             followers.push_back(controlled);
                             break;
                         default:
                             break;
                     }
 
+            // Seats 1-4 (VehicleSeat 7626-7629) are the back seats.
+            int8 seat = 1;
             for (Unit* follower : followers)
+            {
+                if (seat > 4)
+                    break;
                 follower->EnterVehicle(cart, seat++);
+            }
 
             // #438 lead: queue the escort start; a Start() here is wiped by the cart's first-update
             // npc_escortAI::JustAppeared() (ScriptedEscortAI.cpp:159-173). See lovolc_npc_chariot2::SetGUID.
             if (cart->AI())
                 cart->AI()->SetGUID(player->GetGUID(), 1);
-
-            return false;
         }
     };
 
@@ -544,6 +746,19 @@ namespace
 
         void PassengerBoarded(Unit* who, int8 /*seatId*/, bool apply) override
         {
+            // Seat 0 (VehicleSeat 7625) carries CAN_CONTROL: boarding charmed the cart to the rider and made his client the
+            // cart's mover (Unit::SetCharmedBy, Unit.cpp:16865), and the client's movement overwrites the escort's points, so
+            // the cart never rolled (L6 F14; the fault of f97c60585 / _core-issues C158). Take the control back, as
+            // zone_ashenvale_vehicles.cpp:285-314 does (plan R5: in the zone script).
+            if (Player* player = who->ToPlayer())
+            {
+                if (!apply)
+                    player->SetClientControl(player, true);
+                else if (me->GetCharmerGUID() == player->GetGUID())
+                    player->SetClientControl(me, false);
+                return;
+            }
+
             // Follower copies leaving the cart are not needed any more.
             if (!apply && who->GetTypeId() == TYPEID_UNIT && who->ToCreature()->IsSummon())
                 who->ToCreature()->DespawnOrUnsummon();
@@ -554,10 +769,13 @@ namespace
             if (pointId != 12)
                 return;
 
+            // Only a summoner still sitting in this cart rode it to the end: one who logged out, died or teleported away (and
+            // may stand anywhere now, or ride a newer cart) is neither thrown nor credited by this one.
             Player* player = nullptr;
             if (TempSummon* summon = me->ToTempSummon())
                 if (Unit* summoner = summon->GetSummoner())
-                    player = summoner->ToPlayer();
+                    if (summoner->GetVehicleBase() == me)
+                        player = summoner->ToPlayer();
 
             if (Vehicle* kit = me->GetVehicleKit())
                 kit->RemoveAllPassengers();
@@ -581,25 +799,297 @@ namespace
         ObjectGuid _pendingStart;
     };
 
+    // Footbomb Uniform 47956 (quest 25213 "The Slave Pits": "Deliver the footbomb uniform to the Slave Pits", Greely's
+    // "Deliver the footbomb uniform to the Slave Pits. Hurry, $n!"; Sassy's reward text "Hobart will get that footbomb
+    // uniform converted"). Summoned by 89164 "The Slave Pits: Summon Footbomb Uniform", which the player casts when Greely
+    // gives the quest (SAI 38124 id 260): its TARGET_DEST_NEARBY_ENTRY has range "self only" and finds nothing, so the
+    // destination stays the caster's own spot (Spell::InitExplicitTargets; SelectImplicitDestDestTargets falls back to it
+    // too), then SummonProperties 827 seats him with the ride 89174. Vehicle 1293, seat 9017: the player drives it (CAN_CONTROL), hidden inside, and may leave it with
+    // the exit button (VehicleAI dismisses it 5 s later). Delivered (ours): within 15 yd of Sassy at the Slave Pits overlook
+    // the player steps out and the uniform goes, next to the converted Ultimate Footbomb Uniform; the same when 25213 is no
+    // longer in his log (handed in or abandoned while riding).
+    struct lovolc_npc_slave_pits_footbomb_uniform : public VehicleAI
+    {
+        lovolc_npc_slave_pits_footbomb_uniform(Creature* creature) : VehicleAI(creature), _checkTimer(1000), _ridden(0) { }
+
+        void UpdateAI(uint32 diff) override
+        {
+            VehicleAI::UpdateAI(diff);
+
+            if (_checkTimer > diff)
+            {
+                _checkTimer -= diff;
+                return;
+            }
+            _checkTimer = 1000;
+
+            Vehicle* kit = me->GetVehicleKit();
+            Unit* passenger = kit ? kit->GetPassenger(0) : nullptr;
+            Player* player = passenger ? passenger->ToPlayer() : nullptr;
+            if (!player)
+                return;
+
+            // A leash for a uniform that is only being delivered (walk LW7 M6, ours): the drive from Greely at the lumber yard
+            // (2371,1928) to Sassy's overlook (2119,2413), ~550 yd apart, takes about a minute. After 3 minutes in it, or
+            // once the distances to those two ends add up to more than 750 yd (up to ~250 yd off the road), the player is
+            // set out and VehicleAI dismisses the uniform.
+            _ridden += 1000;
+            float const fromPits = me->GetDistance2d(2119.13f, 2413.57f);
+            float const fromYard = me->GetDistance2d(2371.0f, 1928.0f);
+
+            QuestStatus const status = player->GetQuestStatus(QUEST_THE_SLAVE_PITS);
+            if (status == QUEST_STATUS_NONE || status == QUEST_STATUS_REWARDED || me->FindNearestCreature(NPC_SASSY_HARDWRENCH, 15.0f) ||
+                _ridden >= 3 * MINUTE * IN_MILLISECONDS || fromPits + fromYard > 750.0f)
+                player->ExitVehicle();
+        }
+
+    private:
+        uint32 _checkTimer;
+        uint32 _ridden;
+    };
+
+    // Good-bye, Sweet Oil Explosion Controller Bunny 39383 (quest 25207): summoned at the player by 73888 when he presses
+    // the Big Red Button (GO 205061 SAI id 1). It sets the KTC oil platform off: the three sourced explosion spells 73904,
+    // 73890, 73891 ("Good-bye, Sweet Oil: Explosions 01-03", orphans until now; DBC) go off over about 8 s at the gigantic
+    // bunnies on the platform (L6 E7; the timing and the spots are ours). 73888 lasts 10 s.
+    enum LovolcSweetOil
+    {
+        SPELL_SWEET_OIL_EXPLOSIONS_01       = 73904,
+        SPELL_SWEET_OIL_EXPLOSIONS_02       = 73890,
+        SPELL_SWEET_OIL_EXPLOSIONS_03       = 73891
+    };
+
+    struct lovolc_npc_sweet_oil_explosion_controller : public ScriptedAI
+    {
+        lovolc_npc_sweet_oil_explosion_controller(Creature* creature) : ScriptedAI(creature) { }
+
+        void IsSummonedBy(Unit* /*summoner*/) override
+        {
+            static uint32 const sequence[] = { SPELL_SWEET_OIL_EXPLOSIONS_01, SPELL_SWEET_OIL_EXPLOSIONS_02, SPELL_SWEET_OIL_EXPLOSIONS_03,
+                SPELL_SWEET_OIL_EXPLOSIONS_01, SPELL_SWEET_OIL_EXPLOSIONS_02, SPELL_SWEET_OIL_EXPLOSIONS_03 };
+
+            uint32 delay = 500;
+            for (uint32 spellId : sequence)
+            {
+                _scheduler.Schedule(Milliseconds(delay), [this, spellId](TaskContext /*context*/)
+                {
+                    DoCast(me, spellId, true);
+                });
+                delay += 1500;
+            }
+        }
+
+        void AttackStart(Unit* /*who*/) override { }
+        void MoveInLineOfSight(Unit* /*who*/) override { }
+
+        void UpdateAI(uint32 diff) override
+        {
+            _scheduler.Update(diff);
+        }
+
+    private:
+        TaskScheduler _scheduler;
+    };
+
+    // 73904 / 73890 / 73891: TARGET_DEST_NEARBY_ENTRY, whose conditions (SQL) name the gigantic bunnies 39375. The nearby
+    // search only ever returns the closest one, so every blast would land on one spot: pick one of the platform's bunnies
+    // at random instead (ours). 250 yd from the button reach all 14 (the farthest, 375315, is ~219 yd away).
+    class lovolc_spell_sweet_oil_explosion : public SpellScript
+    {
+        PrepareSpellScript(lovolc_spell_sweet_oil_explosion);
+
+        void PickBunny(WorldObject*& target)
+        {
+            Unit* caster = GetCaster();
+            if (!caster)
+                return;
+
+            std::list<Creature*> bunnies;
+            caster->GetCreatureListWithEntryInGrid(bunnies, NPC_GIGANTIC_BUNNY, 250.0f);
+            if (!bunnies.empty())
+                target = Trinity::Containers::SelectRandomContainerElement(bunnies);
+        }
+
+        void Register() override
+        {
+            OnObjectTargetSelect += SpellObjectTargetSelectFn(lovolc_spell_sweet_oil_explosion::PickBunny, EFFECT_0, TARGET_DEST_NEARBY_ENTRY);
+        }
+    };
+
+    // Ultimate Footbomb Uniform 39598 (quest 25251, summoned by the 39592 spellclick 73991 at the Slave Pits): straying
+    // from the fight warns the rider and takes the suit after about 15 s (comment 2013-12-25 [+6]: "a message that you need
+    // to return to the Slave Pits if you stray too far, and you get about 15-20 seconds before you lose the suit"; the DBC
+    // has 69513 "Out of Bounds Exit Controller" for it, orphan). Allowed: the Slave Pits 4956 and the Gallywix Docks 4954,
+    // the two areas the quest is played in (adjacent). The rider also steps out once 25251 has left his log (handed in -
+    // the reward 74916 removes only his own 73989 - or abandoned). Ours: the warning's wording and the plain exit (the
+    // involuntary-exit spells 74016 / 74017 are not used); VehicleAI dismisses the suit 5 s later as before.
+    enum LovolcUniformLeash
+    {
+        AREA_GALLYWIX_DOCKS                 = 4954,
+        AREA_SLAVE_PITS                     = 4956,
+        UNIFORM_TEXT_OUT_OF_BOUNDS          = 0,
+        UNIFORM_LEASH_MS                    = 15000
+    };
+
+    struct lovolc_npc_ultimate_footbomb_uniform : public VehicleAI
+    {
+        lovolc_npc_ultimate_footbomb_uniform(Creature* creature) : VehicleAI(creature), _checkTimer(1000), _outside(0) { }
+
+        void UpdateAI(uint32 diff) override
+        {
+            VehicleAI::UpdateAI(diff);
+
+            if (_checkTimer > diff)
+            {
+                _checkTimer -= diff;
+                return;
+            }
+            uint32 const elapsed = 1000 + (diff - _checkTimer);
+            _checkTimer = 1000;
+
+            Vehicle* kit = me->GetVehicleKit();
+            Unit* passenger = kit ? kit->GetPassenger(0) : nullptr;
+            Player* player = passenger ? passenger->ToPlayer() : nullptr;
+            if (!player)
+            {
+                _outside = 0;
+                return;
+            }
+
+            QuestStatus const status = player->GetQuestStatus(QUEST_FINAL_CONFRONTATION);
+            if (status == QUEST_STATUS_NONE || status == QUEST_STATUS_REWARDED)
+            {
+                player->ExitVehicle();
+                return;
+            }
+
+            uint32 const area = player->GetAreaId();
+            if (area == AREA_GALLYWIX_DOCKS || area == AREA_SLAVE_PITS)
+            {
+                _outside = 0;
+                return;
+            }
+
+            if (!_outside)
+                Talk(UNIFORM_TEXT_OUT_OF_BOUNDS, player);
+
+            _outside += elapsed;
+            if (_outside >= UNIFORM_LEASH_MS)
+            {
+                _outside = 0;
+                player->ExitVehicle();
+            }
+        }
+
+    private:
+        uint32 _checkTimer;
+        uint32 _outside;
+    };
+
+    // 73429 "Parachute" (feather fall, no duration): given on leaving the Pride of Kezan (25066, LI-Q2's spell_linked_spell
+    // -73427) and by the login below. Nothing took it off: after an exit on the ground or in the water the player kept
+    // floating (walk LW6). It now goes once he stands on the ground or swims (checked every 0.5 s for up to 3 minutes; ours).
+    class lovolc_aura_parachute : public AuraScript
+    {
+        PrepareAuraScript(lovolc_aura_parachute);
+
+        static void WatchLanding(Player* player, uint32 tries)
+        {
+            player->m_Events.Schedule(500, [player, tries]()
+            {
+                if (!player->HasAura(SPELL_PARACHUTE))
+                    return;
+
+                // Seated again (a login re-seat such as LI-C1's 14243 cyclone): keep watching and test the landing once he is
+                // off the seat; the 3-minute cap still takes it off (delta review W2).
+                if (player->GetVehicle())
+                {
+                    if (tries >= 360)
+                        player->RemoveAurasDueToSpell(SPELL_PARACHUTE);
+                    else
+                        WatchLanding(player, tries + 1);
+                    return;
+                }
+
+                float const ground = player->GetMap()->GetHeight(player->GetPhaseMask(), player->GetPositionX(), player->GetPositionY(),
+                    player->GetPositionZ() + 2.0f, true, 500.0f);
+                if (player->IsInWater() || (ground > INVALID_HEIGHT && player->GetPositionZ() - ground < 1.5f) || tries >= 360)
+                {
+                    player->RemoveAurasDueToSpell(SPELL_PARACHUTE);
+                    return;
+                }
+
+                WatchLanding(player, tries + 1);
+            });
+        }
+
+        void AfterApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            if (Player* player = GetTarget()->ToPlayer())
+                WatchLanding(player, 0);
+        }
+
+        void Register() override
+        {
+            AfterEffectApply += AuraEffectApplyFn(lovolc_aura_parachute::AfterApply, EFFECT_0, SPELL_AURA_FEATHER_FALL, AURA_EFFECT_HANDLE_REAL);
+        }
+    };
+
+    // Logging in on map 648 (Kezan / the Lost Isles; walk LW6, LW7):
+    //  - in the air (a relog or disconnect while flying the Pride of Kezan 25066 or the Old Friends bomber: the position is
+    //    saved where the vehicle was, and the parachute of the exit is never saved): he gets the Parachute 73429 and floats
+    //    down instead of falling to his death, as LI-C1 does for the cyclone (ours: more than 10 yd above the ground);
+    //  - with Wild Mine Cart Ride 25184 still open (the ride was lost): a system message sends him back to the Mine Cart at
+    //    the top of the track, where talking to it starts a new ride (ours: wording; no sourced line).
+    class lovolc_player_lost_isles_login : public PlayerScript
+    {
+    public:
+        lovolc_player_lost_isles_login() : PlayerScript("lovolc_player_lost_isles_login") { }
+
+        void OnLogin(Player* player) override
+        {
+            if (player->GetMapId() != MAP_LOST_ISLES)
+                return;
+
+            if (!player->GetVehicle() && !player->IsInWater())
+            {
+                float const ground = player->GetMap()->GetHeight(player->GetPhaseMask(), player->GetPositionX(), player->GetPositionY(),
+                    player->GetPositionZ(), true, 500.0f);
+                if (ground > INVALID_HEIGHT && player->GetPositionZ() - ground > 10.0f)
+                    player->CastSpell(player, SPELL_PARACHUTE, true);
+            }
+
+            if (player->GetZoneId() == ZONE_LOST_ISLES && player->GetQuestStatus(QUEST_WILD_MINE_CART_RIDE) == QUEST_STATUS_INCOMPLETE)
+                ChatHandler(player->GetSession()).SendSysMessage("Your mine cart is gone. Talk to the Mine Cart at the top of the track to ride again.");
+        }
+    };
+
     // Trade Prince Gallywix 39582 (quest 25251 "Final Confrontation"). The fight starts when a player
     // in the Ultimate Footbomb Uniform (vehicle 39598) comes close; a lethal blow does not kill him,
     // it ends the fight, gives the credit and plays the surrender dialogue with Thrall.
     struct lovolc_npc_prince : public ScriptedAI
     {
-        lovolc_npc_prince(Creature* creature) : ScriptedAI(creature), _started(false), _ended(false), _spellTimer(5000) { }
+        lovolc_npc_prince(Creature* creature) : ScriptedAI(creature), _started(false), _ended(false), _holding(false), _holdTime(0), _spellTimer(5000) { }
 
         void Reset() override
         {
             scheduler.CancelAll();
             _started = false;
             _ended = false;
+            _holding = false;
+            _holdTime = 0;
             _spellTimer = 5000;
+            // The surrender sets faction 35, and this core's respawn reuses the creature without UpdateEntry (Creature.cpp
+            // Respawn; the faction is set only in UpdateEntry, :524): give him his template faction back on every reset and
+            // respawn, or the next player finds a friendly Prince nobody can fight (walk LW7 B1).
+            me->SetFaction(me->GetCreatureTemplate()->faction);
             StopThrall();
+            SchedulePreFight();
         }
 
         void MoveInLineOfSight(Unit* who) override
         {
-            if (_started || _ended || !who || !me->IsWithinDistInMap(who, 40.0f))
+            if ((_started && !_holding) || _ended || !who || !me->IsWithinDistInMap(who, 40.0f))
                 return;
 
             Player* player = who->GetCharmerOrOwnerPlayerOrPlayerItself();
@@ -610,9 +1100,25 @@ namespace
             if (!base || base->GetEntry() != NPC_ULTIMATE_FOOTBOMB_UNIFORM_VEH)
                 return;
 
+            // The fight is on hold (its players are out of their uniforms or away, user ruling): a uniform coming back picks
+            // it up where it stopped, health and all.
+            if (_holding)
+            {
+                _holding = false;
+                _holdTime = 0;
+                me->GetThreatManager().AddThreat(base, 1.0f);
+                AttackStart(base);
+                return;
+            }
+
             _started = true;
             Talk(PRINCE_TEXT_ARRIVAL, player);
-            AttackStart(player);
+            // Out of the sparring with Thrall: what Thrall dealt before must not keep the Prince on him. The fight target
+            // is the uniform: its rider sits in seat 7638 (PASSENGER_NOT_SELECTABLE), so his own threat entry is offline
+            // (walk LW7 W1).
+            me->GetThreatManager().ResetAllThreat();
+            me->GetThreatManager().AddThreat(base, 1.0f);
+            AttackStart(base);
 
             // Thrall (39594) stands next to the Prince and is "locked in combat" with him (Wowpedia, Final Confrontation).
             // Both are static spawns, so no line-of-sight move ever made Thrall engage: he only stood and watched.
@@ -630,10 +1136,18 @@ namespace
             }
 
             // Thrall's blows (and any other NPC's) never take the Prince below 10%: the player in the uniform finishes
-            // him and gets the credit.
+            // him and gets the credit. While they only spar (no uniformed player yet) Thrall keeps him above 90%, so the
+            // player still meets him nearly whole.
             if (attacker && !attacker->GetCharmerOrOwnerPlayerOrPlayerItself())
             {
-                uint32 const floorHp = me->CountPctFromMaxHealth(10);
+                // On hold (no player to fight) Thrall's blows do nothing: the players find him as they left him.
+                if (_holding)
+                {
+                    damage = 0;
+                    return;
+                }
+
+                uint32 const floorHp = me->CountPctFromMaxHealth(_started ? 10 : 90);
                 damage = me->GetHealth() > floorHp ? std::min<uint32>(damage, me->GetHealth() - floorHp) : 0;
                 return;
             }
@@ -650,7 +1164,17 @@ namespace
 
             if (attacker)
                 if (Player* killer = attacker->GetCharmerOrOwnerPlayerOrPlayerItself())
+                {
                     killer->KilledMonsterCredit(CREDIT_TRADE_PRINCE_DEALT_WITH);
+
+                    // His group shares the credit as for a kill (walk LW7 M5): members on the map within 80 yd, in a
+                    // uniform or not.
+                    if (Group* group = killer->GetGroup())
+                        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+                            if (Player* member = ref->GetSource())
+                                if (member != killer && member->IsInMap(me) && member->IsAlive() && me->IsWithinDistInMap(member, 80.0f))
+                                    member->KilledMonsterCredit(CREDIT_TRADE_PRINCE_DEALT_WITH);
+                }
 
             // Anyone else still in a uniform close by gets the credit too.
             Map::PlayerList const& players = me->GetMap()->GetPlayers();
@@ -668,54 +1192,121 @@ namespace
         {
             scheduler.Update(diff);
 
-            if (!_started || _ended)
+            if (_ended)
                 return;
 
             if (!UpdateVictim())
                 return;
 
-            // Only Thrall left on the threat list (the player died or left): the fight resets instead of going on
-            // between the two NPCs, and the next player in a uniform starts it again.
-            if (!me->GetVictim()->GetCharmerOrOwnerPlayerOrPlayerItself())
+            // Sparring with Thrall before anyone comes: blows only, no abilities or yells.
+            if (!_started)
             {
-                bool playerLeft = false;
-                for (ThreatReference const* ref : me->GetThreatManager().GetUnsortedThreatList())
-                    if (ref->GetVictim() && ref->GetVictim()->GetCharmerOrOwnerPlayerOrPlayerItself())
-                    {
-                        playerLeft = true;
-                        break;
-                    }
+                DoMeleeAttackIfReady();
+                return;
+            }
 
-                if (!playerLeft)
+            // Once the fight is on, the Prince fights the players: Thrall's blows add threat (up to a hit worth 90 % of
+            // the Prince's health), so his threat is zeroed every update and, if he still holds the victim, the Prince
+            // turns back to a player on his list (review round 1, W1). Only Thrall left (the player died or left): the
+            // fight resets instead of going on between the two NPCs, and the next player in a uniform starts it again.
+            // The target is always a uniform (LW7 W1: its hidden rider's own entry is offline). A player out of his suit is
+            // never the Prince's target (smoke triage 5, user ruling: the fight pauses when a player loses the uniform):
+            // his threat entry and Thrall's are zeroed every update, and with no uniform left the fight holds below.
+            std::vector<Unit*> npcs;
+            std::vector<Unit*> unsuited;
+            Unit* playerTarget = nullptr;
+            for (ThreatReference const* ref : me->GetThreatManager().GetUnsortedThreatList())
+                if (Unit* victim = ref->GetVictim())
+                {
+                    if (victim->GetEntry() == NPC_ULTIMATE_FOOTBOMB_UNIFORM_VEH && victim->IsAlive())
+                    {
+                        if (!playerTarget)
+                            playerTarget = victim;
+                    }
+                    else if (Unit* base = victim->GetVehicleBase())
+                    {
+                        // A rider's own (offline) entry: his uniform is the target.
+                        if (!playerTarget && base->GetEntry() == NPC_ULTIMATE_FOOTBOMB_UNIFORM_VEH && base->IsAlive())
+                            playerTarget = base;
+                    }
+                    else if (victim->GetCharmerOrOwnerPlayerOrPlayerItself())
+                        unsuited.push_back(victim);
+                    else
+                        npcs.push_back(victim);
+                }
+
+            for (Unit* player : unsuited)
+                me->GetThreatManager().ResetThreat(player);
+
+            // User ruling (2026-12-01): the Prince goes back to full health only when the encounter resets, i.e. no engaged
+            // player is left. A player thrown out of the uniform (leash, exit, a destroyed suit) or dead while another
+            // fights on, or one walking back to the Slave Pits for a new uniform, keeps him as he is: with no target he
+            // holds - he goes on trading blows with Thrall, Thrall's damage does nothing, no abilities - until a uniform
+            // comes within 40 yd again. Engaged: alive, 25251 incomplete, within 250 yd (the docks and the Slave Pits).
+            // Nobody engaged, or 2 minutes on hold: the full reset (evade) as before. Ours: the 250 yd, the 2 minutes.
+            if (!playerTarget)
+            {
+                if (!_holding)
+                {
+                    _holding = true;
+                    _holdTime = 0;
+                }
+                _holdTime += diff;
+
+                if (_holdTime >= 2 * MINUTE * IN_MILLISECONDS || !AnyEngagedPlayer())
                 {
                     EnterEvadeMode();
                     return;
                 }
+
+                // On hold he trades blows with Thrall, not with a player out of his suit.
+                if (me->GetVictim() && me->GetVictim()->GetCharmerOrOwnerPlayerOrPlayerItself())
+                    if (Creature* thrall = me->FindNearestCreature(NPC_THRALL_GALLYWIX_DOCKS, 60.0f))
+                    {
+                        me->GetThreatManager().AddThreat(thrall, 1.0f);
+                        AttackStart(thrall);
+                    }
+
+                DoMeleeAttackIfReady();
+                return;
+            }
+
+            _holding = false;
+            _holdTime = 0;
+
+            for (Unit* npc : npcs)
+                me->GetThreatManager().ResetThreat(npc);
+
+            if (me->GetVictim() != playerTarget && (!me->GetVictim() || me->GetVictim()->GetEntry() != NPC_ULTIMATE_FOOTBOMB_UNIFORM_VEH))
+            {
+                me->GetThreatManager().AddThreat(playerTarget, 1.0f);
+                AttackStart(playerTarget);
             }
 
             if (_spellTimer <= diff)
             {
+                // Each ability with its own lines (wiki Final Confrontation; walk LW7 M2): Revenue Stream the moolah /
+                // so-money lines, Unload Toxic Assets the toxic lines, Downsizing the downsizing lines. You're Fired and
+                // Call A Meeting have no text rows here, so they are cast without a yell.
                 switch (urand(0, 4))
                 {
                     case 0:
                         me->CastSpell(me->GetVictim(), SPELL_PRINCE_REVENUE_STREAM, true);
-                        Talk(PRINCE_TEXT_TOXIC_SUCKER);
+                        Talk(urand(0, 1) ? PRINCE_TEXT_MOOLAH_BACK : PRINCE_TEXT_SO_MONEY);
                         break;
                     case 1:
                         me->CastSpell(me->GetVictim(), SPELL_PRINCE_UNLOAD_TOXIC_ASSETS, true);
-                        Talk(PRINCE_TEXT_TOXIC_UNLOAD);
+                        Talk(urand(0, 1) ? PRINCE_TEXT_TOXIC_UNLOAD : PRINCE_TEXT_TOXIC_SUCKER);
                         break;
                     case 2:
                         me->CastSpell(me->GetVictim(), SPELL_PRINCE_YOURE_FIRED, true);
-                        Talk(PRINCE_TEXT_TRIM_FAT);
                         break;
                     case 3:
                         me->CastSpell(me->GetVictim(), SPELL_PRINCE_CALL_A_MEETING, true);
-                        Talk(PRINCE_TEXT_MOOLAH_BACK);
                         break;
                     default:
                         me->CastSpell(me->GetVictim(), SPELL_PRINCE_DOWNSIZING, true);
-                        Talk(PRINCE_TEXT_DOWNSIZING_CARTEL);
+                        Talk(urand(0, 1) ? PRINCE_TEXT_DOWNSIZING_CARTEL : PRINCE_TEXT_TRIM_FAT);
                         break;
                 }
                 _spellTimer = 5000;
@@ -739,9 +1330,40 @@ namespace
             scheduler.Schedule(Milliseconds(40000), [this](TaskContext /*context*/) { Talk(PRINCE_TEXT_LONG_LIVE_CARTEL); });
             scheduler.Schedule(Milliseconds(46000), [this](TaskContext /*context*/)
             {
-                // The Prince is a static spawn: bring him back soon so the next player can do the quest.
-                me->SetRespawnDelay(30);
+                // Both leave (wiki Final Confrontation: "they both disappear"). They are static spawns: bring them back soon
+                // so the next player can do the quest.
+                if (Creature* thrall = me->FindNearestCreature(NPC_THRALL_GALLYWIX_DOCKS, 60.0f))
+                {
+                    thrall->SetRespawnDelay(5);
+                    thrall->DespawnOrUnsummon();
+                }
+                // 5 s (ours; was 30): a late arrival waits for the surrender dialogue only (walk LW7 M5).
+                me->SetRespawnDelay(5);
                 me->DespawnOrUnsummon();
+            });
+        }
+
+        // L6 E6b: Thrall is "locked in combat" with the Prince when the player comes down to the docks (quest text; wiki;
+        // comment 2014-08-05 "Thrall there, fighting him"). While nobody fights him, the Prince and Thrall trade blows: the
+        // Prince stays above 90% (DamageTaken) and Thrall above 80% (creature_sparring_template, SQL), so neither ever
+        // falls. A uniformed player coming within 40 yd turns it into the real fight (MoveInLineOfSight). Ours: the
+        // health floors and the 5 s restart after a reset or respawn.
+        void SchedulePreFight()
+        {
+            scheduler.Schedule(Seconds(5), [this](TaskContext context)
+            {
+                if (_started || _ended)
+                    return;
+
+                if (me->IsAlive() && !me->IsInCombat() && !me->IsInEvadeMode())
+                    if (Creature* thrall = me->FindNearestCreature(NPC_THRALL_GALLYWIX_DOCKS, 30.0f))
+                        if (thrall->IsAIEnabled && !thrall->IsInCombat() && !thrall->IsInEvadeMode())
+                        {
+                            AttackStart(thrall);
+                            thrall->AI()->AttackStart(me);
+                        }
+
+                context.Repeat(Seconds(5));
             });
         }
 
@@ -766,7 +1388,20 @@ namespace
         TaskScheduler scheduler;
         bool _started;
         bool _ended;
+        bool _holding;
+        uint32 _holdTime;
         uint32 _spellTimer;
+
+        bool AnyEngagedPlayer() const
+        {
+            Map::PlayerList const& players = me->GetMap()->GetPlayers();
+            for (Map::PlayerList::const_iterator itr = players.begin(); itr != players.end(); ++itr)
+                if (Player* player = itr->GetSource())
+                    if (player->IsAlive() && player->GetQuestStatus(QUEST_FINAL_CONFRONTATION) == QUEST_STATUS_INCOMPLETE &&
+                        me->IsWithinDistInMap(player, 250.0f))
+                        return true;
+            return false;
+        }
     };
 }
 
@@ -776,10 +1411,18 @@ void AddSC_lost_isles_volcano()
     new creature_script<lovolc_npc_oom_isle_gob>("npc_oom_isle_gob");
     new lovolc_npc_ceint();
     new spell_script<lovolc_spell_boot_damage>("spell_boot_damage");
+    new spell_script<lovolc_spell_super_booster_rocket_boots>("spell_super_booster_rocket_boots");
+    new spell_script<lovolc_spell_rockin_powder_rocket_boots>("spell_lovolc_rockin_powder_rocket_boots");
     new creature_script<lovolc_npc_avion_gob>("npc_avion_gob");
     new lovolc_npc_izzy_airplane();
     new lovolc_npc_killag_2();
     new lovolc_npc_chariot();
     new creature_script<lovolc_npc_chariot2>("npc_Chariot2");
     new creature_script<lovolc_npc_prince>("npc_Prince");
+    new creature_script<lovolc_npc_slave_pits_footbomb_uniform>("npc_lovolc_slave_pits_footbomb_uniform");
+    new creature_script<lovolc_npc_sweet_oil_explosion_controller>("npc_lovolc_sweet_oil_explosion_controller");
+    new creature_script<lovolc_npc_ultimate_footbomb_uniform>("npc_lovolc_ultimate_footbomb_uniform");
+    new aura_script<lovolc_aura_parachute>("spell_lovolc_parachute");
+    new lovolc_player_lost_isles_login();
+    new spell_script<lovolc_spell_sweet_oil_explosion>("spell_lovolc_sweet_oil_explosion");
 }

@@ -1,0 +1,22 @@
+-- Azshara, Orgrimmar Rear Gate: the cowering Grabbit takes the two breadcrumbs that end at Grabbit.
+-- Section G (coverage audit N4; lead 1 of section E). NEEDS 2026_12_14_25 (section A1: phase 123 = the gate under
+-- attack, with Grabbit 35195 in it; phase 124 = the quiet gate, with Grabbit 35086) and 2026_12_14_21 (the breadcrumbs).
+--
+-- What the player sees: a character that is in the gate battle (Defend the Gates! 14146 in the log, or handed in with
+-- Arborcide 14155 not yet done) and still has Report to the Labor Captain 25275 or Warchief's Command: Azshara! 28496
+-- in the log can hand it in to the cowering Grabbit. Before, the only taker (the standing Grabbit) was hidden for as
+-- long as the battle ran, which is open-ended while Arborcide is not taken.
+--
+-- Who that is: nobody who starts the zone on this build. A breadcrumb is offered only while Runaway Shredder! 14129
+-- can still be taken, 14129 is not offered while a breadcrumb is in the log (2026_12_14_21), and 14146 needs
+-- 14129 -> 14134 -> 14135 handed in; so the battle and a breadcrumb in the log exclude each other. It is a character
+-- that took the breadcrumb under the old rows (no breadcrumb rule) and went on with the chain.
+-- Not added, because no state reaches them (Grabbit's other quests, state by state, in internal notes G.md):
+-- 14129 / 14134 / 14135 (each is handed in before 14146 can be accepted, in the old rows too), 14155 (completing it
+-- ends the battle: the standing Grabbit takes it), 14162 (offered after 14155 is handed in: quiet gate).
+-- Sourced: both TDBs end 25275 and 28496 at Labor Captain Grabbit (35086, the only Grabbit their sniffers saw; neither
+-- spawns 35195 and neither has an ender row for him). No comment says the cowering Grabbit refused a breadcrumb.
+-- Ours: that 35195 takes them (the pass's rule: an ender in every state; as 2026_12_17_82 block 3 for Ag'tor 35194).
+-- Idempotent: DELETE + INSERT of these two rows; his row for 14146 stays.
+DELETE FROM `creature_questender` WHERE `id` = 35195 AND `quest` IN (25275, 28496);
+INSERT INTO `creature_questender` (`id`,`quest`) VALUES (35195,25275),(35195,28496);

@@ -2977,6 +2977,7 @@ void SpellMgr::LoadSpellInfoCustomAttributes()
                 case 138083:
                 case 91938: // Summon Darnell, spell_area casts it again (and so summons Darnell) on login
                 case 73306: // Summon Lilian Voss (Guardian), same
+                case 65141: // Generic Phase Shift 1: scenes put it on (Krom'gar caravan); a logout mid-scene left phase mask 2 for good. spell_area re-casts it
                     spellInfo->AttributesCu |= SPELL_ATTR0_CU_DONT_SAVE_AURA_TO_DB;
                     break;
                 case 3600:   // Earthbind Totem

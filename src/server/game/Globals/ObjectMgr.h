@@ -1412,6 +1412,9 @@ class ObjectMgr
         std::string GeneratePetName(uint32 entry);
         uint32 GetBaseXP(uint8 level);
         uint32 GetXPForLevel(uint8 level) const;
+        // Replaces the experience needed at a level. For modules, at startup after LoadPlayerInfo (the table is read unlocked).
+        // Returns false when the level is outside the loaded table (MaxPlayerLevel).
+        bool SetXPForLevel(uint8 level, uint32 xp);
 
         int32 GetFishingBaseSkillLevel(uint32 entry) const
         {

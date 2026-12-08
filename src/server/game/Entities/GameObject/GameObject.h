@@ -293,7 +293,8 @@ class TC_GAME_API GameObject : public WorldObject, public GridObject<GameObject>
                                                             // 0 = use `gameobject`.`spawntimesecs`
         void ResetDoorOrButton();
 
-        void TriggeringLinkedGameObject(uint32 trapEntry, Unit* target);
+        bool TriggeringLinkedGameObject(uint32 trapEntry, Unit* target);    // true: a trap object was found and cast
+        void CastLinkedTrapSpell(Unit* target);
 
         bool IsNeverVisibleFor(WorldObject const* seer, bool allowServersideObjects = false) const override;
         bool IsAlwaysVisibleFor(WorldObject const* seer) const;

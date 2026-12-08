@@ -5675,7 +5675,11 @@ void AuraEffect::HandleAuraOverrideSpells(AuraApplication const* aurApp, uint8 m
 
     Player* target = aurApp->GetTarget()->ToPlayer();
 
-    if (!target || !target->IsInWorld())
+    // No IsInWorld() check: an override-bar aura saved with the character is applied by Player::_LoadAuras before the
+    // player is in the world and nothing applies it again afterwards (spell_area skips the recast, the aura is there).
+    // Both parts are plain player state - the bar id reaches the client with the create values of the own player, the
+    // temporary spells are only what lets the server accept the casts - so keep them in step with the aura in any state.
+    if (!target)
         return;
 
     uint32 overrideId = uint32(GetMiscValue());

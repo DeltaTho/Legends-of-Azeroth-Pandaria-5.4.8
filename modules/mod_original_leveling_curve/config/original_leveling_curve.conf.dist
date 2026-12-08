@@ -1,0 +1,18 @@
+#################################################
+# ORIGINAL LEVELING CURVE MODULE CONFIGURATION  #
+#################################################
+
+#
+#    OriginalLevelingCurve
+#        Description: Experience needed per level as it was before the Cataclysm and Mists of Pandaria
+#                     reductions (`player_xp_for_level_original`): levels 10-39 as in Cataclysm (+25%),
+#                     70-79 as in Wrath of the Lich King (about +87%), 82-84 as in Cataclysm (+50% to
+#                     +100%) and 85-89 as at the Mists of Pandaria launch, before patch 5.3 (+50%).
+#                     Characters keep their level and experience; only the amount needed for the next
+#                     level changes. Only read at startup.
+#
+#                     This file is not loaded: put the line below into worldserver.conf.
+#        Default:     0 - (Disabled, 5.4.8 experience)
+#                     1 - (Enabled)
+
+OriginalLevelingCurve = 0

@@ -617,41 +617,6 @@ void WorldSession::LogoutPlayer(bool save)
         ///- Players kicked by a server shutdown are not running away from a fight, so don't kill them
         else if (World::IsStopped())
             _player->CombatStop();
-        // #721: playerbot sessions are exempt from the combat-logout kill below. AC's core has no such
-        // branch (AC WorldSession.cpp LogoutPlayer: death-timer repop, spirit of redemption, pending
-        // bind only), so an AC bot logged out in combat stays alive. Here every random-bot logout or
-        // shutdown with bots in combat killed them and saved them as ghosts (263 offline ghosts on
-        // MoP vs 43 on AC; 211 of them released at the 04:47 shutdown after the 1000-bot ramp).
-        else if (!IsBot() && (!_player->getAttackers().empty() || _player->IsCharmed()))
-        {
-            // build set of player who attack _player or who have pet attacking of _player
-            std::set<Player*> attackers;
-            for (auto&& itr : _player->getAttackers())
-            {
-                Unit* owner = itr->GetOwner();           // including player controlled case
-                if (owner && owner->GetTypeId() == TYPEID_PLAYER)
-                    attackers.insert(owner->ToPlayer());
-                else if (itr->GetTypeId() == TYPEID_PLAYER)
-                    attackers.insert(itr->ToPlayer());
-            }
-
-            _player->CombatStop();
-            _player->RemoveAllAurasOnDeath();
-            _player->SetPvPDeath(!attackers.empty());
-            _player->KillPlayer();
-            _player->BuildPlayerRepop();
-            _player->RepopAtGraveyard();
-
-            // give honor to all attackers from set like group case
-            for (auto&& itr : attackers)
-                itr->RewardHonor(_player, attackers.size());
-
-            // give bg rewards and update counters like kill by first from attackers
-            // this can't be called for all attackers.
-            if (!attackers.empty())
-                if (Battleground *bg = _player->GetBattleground())
-                    bg->HandleKillPlayer(_player, *attackers.begin());
-        }
         else if (_player->HasAuraType(SPELL_AURA_SPIRIT_OF_REDEMPTION))
         {
             // this will kill character by SPELL_AURA_SPIRIT_OF_REDEMPTION
@@ -665,6 +630,14 @@ void WorldSession::LogoutPlayer(bool save)
             _player->RepopAtGraveyard();
             _player->SetPendingBind(0, 0);
         }
+
+        // No death on logout in combat. The 20 s logout countdown roots and
+        // stuns the player; one who survives it logs out alive even if something hit them meanwhile. The old branch
+        // here killed every non-bot player with attackers (or charmed), repopped them at the graveyard and gave
+        // player attackers honor (bots were exempt since #721). A disconnected character still stays in the world for
+        // the linger time (World::UpdateSessions, 60 s) and can die there.
+        if (!_player->getAttackers().empty() || _player->IsCharmed())
+            _player->CombatStop();
 
         //drop a flag if player is carrying it
         if (Battleground* bg = _player->GetBattleground())

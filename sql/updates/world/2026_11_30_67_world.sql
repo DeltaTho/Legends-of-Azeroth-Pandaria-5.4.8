@@ -1,0 +1,11 @@
+-- Ashenvale, 13798 Rain of Destruction, fix round 1 (review S1 B1, walk W1): the Imp Disguise is put on in the mine only.
+-- 2026_11_30_02 autocast 63704 in Splintertree Post (431) too. Area 431 starts 200 yd west of the gate and the attack
+-- state's gate is shut, so a player with the quest who was outside the wall (off a tower, from the graveyard, by road)
+-- became an imp before a closed gate and could never see the normal town while he held the quest.
+-- Sourced: "Speak with Durak to reapply Imp Disguise" (objective text); comment 2011-04-05 "If you port away from the zone
+--   and return ... the zone is back to normal".
+-- Now: the 431 row stays as "allowed here" (SpellInfo::CheckLocation ignores autocast) so the disguise holds from the mine
+--   to the towers; only the mine row (4693, where Durak stands) casts it. A player who lost it walks in through the open
+--   gate of the normal state and is disguised again on entering the mine; Durak's "I have lost my disguise!" option
+--   (shown with the quest and without the aura) is the fallback there.
+UPDATE `spell_area` SET `autocast` = 0 WHERE `spell` = 63704 AND `area` = 431 AND `quest_start` = 13798;

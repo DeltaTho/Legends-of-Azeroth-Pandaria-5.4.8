@@ -1,0 +1,14 @@
+-- Azshara, 24434 Commando Drop: the five goblins of the reward scene stay in their row.
+--
+-- Smoke test 2026-12-07: Grit 36930 fought a Talrendis Lorekeeper (spawn 237898, wandering 21 yd from his mark) from
+-- the second he was summoned, stood 24 yd from Andorel's Image and so never said "Gassed up and good to go."
+-- 2026_12_16_65 makes the five (Ticker 36926, Volt 36927, Patch 36928, Newt 36929, Grit 36930) immune and passive by
+-- SmartAI "On Just Summoned". That runs after the summon is put on the map, and putting a unit on the map already
+-- shows it to the creatures around (Unit::UpdateObjectVisibility(true) -> AIRelocationNotifier): the level 19
+-- Lorekeeper, whose aggro reach on a level 15 is 24 yd, attacked the newcomer, the newcomer struck back (not passive
+-- yet), and a passive creature keeps the victim it has. The Lorekeeper let go when the flags came; Grit did not.
+-- The two immunities now come with the template, so they are on the goblin before anything can see him: nobody
+-- starts on them and they start on nobody (Creature::CanStartAttack). The entries are summoned by 69594-69598 for
+-- this scene only (no spawns, no other summoner); the SmartAI rows stay.
+-- Ours, as before: that the scene's goblins cannot be drawn into a fight (no source says either way).
+UPDATE `creature_template` SET `unit_flags` = 768 WHERE `entry` IN (36926, 36927, 36928, 36929, 36930);

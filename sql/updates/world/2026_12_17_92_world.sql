@@ -1,0 +1,17 @@
+-- Azshara, Bilgewater Harbor: Bruno Flameretardant 49889 can be talked to and sells his goods.
+-- Section G (coverage audit N6).
+--
+-- What the player sees: Bruno (who stands in the harbor with a burning weapon) opens with "I want to browse your goods."
+-- and sells his five items (61982-61986, already in npc_vendor as both TDBs have them). Before, his npcflag was 0: he
+-- could not be opened at all.
+-- Sourced: both TDBs, creature_template 49889 npcflag 643 (GOSSIP 1 + QUESTGIVER 2 + VENDOR 128 + VENDOR_FOOD 512), no
+-- gossip menu of his own and no quest; the vendor rows.
+-- He has no menu, so the option is the core's default one (menu 0, option 1, shown for the VENDOR flag); the
+-- QUESTGIVER bit is the TDBs' and shows nothing (no quest starts or ends at him).
+-- Not only Azshara: the entry has a second spawn in the Brawl'gar Arena (map 1043, guid 552132), which sells the same
+-- goods from now on. The TDBs' flag is the entry's, so that spawn is covered by the same source.
+-- Not changed (they work): Doc Zapnozzle 49879 and KTC Train-a-Tron Deluxe 49885. Their menus 10826 / 12002 have no
+-- option rows, and for an NPC's own menu without rows Player::PrepareGossipMenu takes the default options of menu 0:
+-- "Train me." for the Doc (the TDBs' own line) and "I want to browse your goods." / "Train me." for the machine.
+-- Idempotent: absolute UPDATE.
+UPDATE `creature_template` SET `npcflag` = 643 WHERE `entry` = 49889;

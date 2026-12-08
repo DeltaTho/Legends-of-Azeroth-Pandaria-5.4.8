@@ -2188,6 +2188,8 @@ void Spell::SendLoot(ObjectGuid guid, LootType loottype)
     if (!player)
         return;
 
+    bool chestCastsTrap = false;
+
     if (gameObjTarget)
     {
         // Players shouldn't be able to loot gameobjects that are currently despawned
@@ -2238,7 +2240,8 @@ void Spell::SendLoot(ObjectGuid guid, LootType loottype)
 
                 // triggering linked GO
                 if (uint32 trapEntry = gameObjTarget->GetGOInfo()->chest.linkedTrapId)
-                    gameObjTarget->TriggeringLinkedGameObject(trapEntry, m_caster);
+                    if (!gameObjTarget->TriggeringLinkedGameObject(trapEntry, m_caster))
+                        chestCastsTrap = gameObjTarget->getLootState() == GO_READY;
 
                 // Don't return, let loots been taken
             default:
@@ -2248,6 +2251,12 @@ void Spell::SendLoot(ObjectGuid guid, LootType loottype)
 
     // Send loot
     player->SendLoot(guid, loottype);
+
+    // No trap object stands next to the chest (only spell-summoned chests get one): the chest casts its trap's spell
+    // itself. Only when this open made the loot (GO_READY -> GO_ACTIVATED in Player::SendLoot), so neither a refused
+    // open nor reopening a half-looted chest fires it.
+    if (chestCastsTrap && gameObjTarget->getLootState() == GO_ACTIVATED)
+        gameObjTarget->CastLinkedTrapSpell(player);
 }
 
 void Spell::EffectOpenLock(SpellEffIndex effIndex)

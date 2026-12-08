@@ -18,126 +18,52 @@
 /* ScriptData
 SDName: Stranglethorn_Vale
 SD%Complete: 100
-SDComment: Quest support: 592
+SDComment: Quest support: 26729-26731 (Emerine's remote turn-in), 26732 -> 26738 (Just Hatched pop-up)
 SDCategory: Stranglethorn Vale
 EndScriptData */
 
 /* ContentData
-npc_yenniku
+npc_stranglethorn_emerine
+quest_stranglethorn_bad_medicine
 EndContentData */
+
+// Saving Yenniku 26305 runs on Yenniku's SmartAI (2530; internal notes stranglethorn-vale B-1): the old npc_yenniku (vanilla quest 592,
+// retired) outranked that SmartAI and is gone. The priestesses' rituals (See Raptor, Be Raptor) are in zone_stranglethorn_zg_visions.cpp.
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "Player.h"
 #include "SpellInfo.h"
+#include "ObjectMgr.h"
+#include "DBCStores.h"
+#include "ScriptedGossip.h"
+#include "WorldSession.h"
 
 enum Spells
 {
-    SPELL_YENNIKUS_RELEASE         = 3607,
     SPELL_GEN_QUEST_INVISIBILITY_1 = 49414,
 };
 
 /*######
-## npc_yenniku
+## Emerine Junis 43885
+## The static one stands at the Rebel Camp. Emerine's Telling-Sphere (60273 -> 82269 Summon Emerine, personal, 120 s) summons a copy
+## anywhere in Northern Stranglethorn for the turn-in of 26729-26731. The copy shows herself after 500 ms (49414 comes from the
+## template addon), greets her summoner (internal notes stranglethorn-vale C dossier E-C2: "Hello again." / "You rang?" / "Need
+## something?", broadcast 44309-44311, personal) and goes when he is more than 60 yd away.
 ######*/
 
-class npc_yenniku : public CreatureScript
+enum EmerineTexts
 {
-public:
-    npc_yenniku() : CreatureScript("npc_yenniku") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new npc_yennikuAI(creature);
-    }
-
-    struct npc_yennikuAI : public ScriptedAI
-    {
-        npc_yennikuAI(Creature* creature) : ScriptedAI(creature)
-        {
-            bReset = false;
-        }
-
-        uint32 Reset_Timer;
-        bool bReset;
-
-        void Reset() override
-        {
-            Reset_Timer = 0;
-            me->HandleEmoteStateCommand(EMOTE_STATE_NONE);
-        }
-
-        void SpellHit(Unit* caster, const SpellInfo* spell) override
-        {
-            if (bReset || spell->Id != SPELL_YENNIKUS_RELEASE)
-                return;
-
-            if (Player* player = caster->ToPlayer())
-            {
-                if (player->GetQuestStatus(592) == QUEST_STATUS_INCOMPLETE) //Yenniku's Release
-                {
-                    me->HandleEmoteStateCommand(EMOTE_STATE_STUN);
-                    me->CombatStop();                   //stop combat
-                    me->GetThreatManager().RemoveMeFromThreatLists();
-                    me->GetThreatManager().ClearAllThreat();             //unsure of this
-                    me->SetFaction(83);                 //horde generic
-
-                    bReset = true;
-                    Reset_Timer = 60000;
-                }
-            }
-        }
-
-        void JustEngagedWith(Unit* /*who*/) override { }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (bReset)
-            {
-                if (Reset_Timer <= diff)
-                {
-                    EnterEvadeMode();
-                    bReset = false;
-                    me->SetFaction(28);                     //troll, bloodscalp
-                    return;
-                }
-
-                Reset_Timer -= diff;
-
-                if (me->IsInCombat() && me->GetVictim())
-                {
-                    if (Player* player = me->GetVictim()->ToPlayer())
-                    {
-                        if (player->GetTeam() == HORDE)
-                        {
-                            me->CombatStop();
-                            me->GetThreatManager().RemoveMeFromThreatLists();
-                            me->GetThreatManager().ClearAllThreat();
-                        }
-                    }
-                }
-             }
-
-            //Return since we have no target
-            if (!UpdateVictim())
-                return;
-
-            DoMeleeAttackIfReady();
-        }
-    };
+    SAY_EMERINE_GREETING = 0
 };
 
-/*######
-##
-######*/
-
-// Emerine 43885
 struct npc_stranglethorn_emerine : public ScriptedAI
 {
     npc_stranglethorn_emerine(Creature* creature) : ScriptedAI(creature) { }
 
     TaskScheduler scheduler;
     ObjectGuid summonerGUID;
+    bool greeted = false;
 
     void IsSummonedBy(Unit* summoner) override
     {
@@ -149,10 +75,21 @@ struct npc_stranglethorn_emerine : public ScriptedAI
         if (me->GetDBTableGUIDLow())
             return;
 
+        // Reset runs again after an evade: start the two tasks afresh rather than doubling them
+        scheduler.CancelAll();
+
         scheduler
-            .Schedule(Milliseconds(500), [this](TaskContext context)
+            .Schedule(Milliseconds(500), [this](TaskContext /*context*/)
         {
             me->RemoveAurasDueToSpell(SPELL_GEN_QUEST_INVISIBILITY_1); // not phasing quest yet
+
+            // Once she can be seen, and only once: said to the summoner alone (TextRange personal)
+            if (!greeted)
+                if (Player* owner = ObjectAccessor::GetPlayer(*me, summonerGUID))
+                {
+                    greeted = true;
+                    Talk(SAY_EMERINE_GREETING, owner);
+                }
         });
 
         scheduler
@@ -173,46 +110,63 @@ struct npc_stranglethorn_emerine : public ScriptedAI
     }
 };
 
-enum priestessTypes
+/*######
+## Bad Medicine 26732: the 7th Jungle Remedy launches Just Hatched 26738
+## Sourced (internal notes stranglethorn-vale C dossier E-C1, A1 H2): during Bad Medicine, when the 7th remedy lands, Just Hatched pops up
+## (auto-accept, Flags 0x80000) with its start item, the Lashtail Raptor Egg Fragment 58165; hotfix 2010-12-07: only inside Northern
+## Stranglethorn, else Corporal Sethman 1422 offers it (he still does: the fallback, also for full bags). Ours: the quest is added
+## server-side half a second after Bad Medicine turns complete (not from inside the loot / item-store call that completed it), and
+## the details window is shown as the pop-up, and the questgiver hatchling 42736 is summoned (79648, as the egg does); the accept the client may send back is refused by the accept handler harmlessly (the
+## quest is already in the log).
+######*/
+
+enum BadMedicine
 {
-    QUEST_SEE_RAPTOR_A = 26773,
-    QUEST_SEE_RAPTOR_H = 26359,
-    NPC_CAPTURED_LASHTAIL_HATCHLING = 42840,
+    QUEST_JUST_HATCHED              = 26738,
+    ZONE_NORTHERN_STRANGLETHORN     = 33,       // also an area: the open jungle reports zone 5339 with area 33
+    SPELL_SUMMON_QUESTGIVER_HATCHLING = 79648,  // SUMMON 42736, SummonProperties 2882 (slot 6: a new one replaces the old)
 };
 
-// Priestess Hu`rala 42812, Priestess Thaalia 44017
-class npc_stranglethorn_priestess_hurala : public CreatureScript
+class quest_stranglethorn_bad_medicine : public QuestScript
 {
-    public:
-        npc_stranglethorn_priestess_hurala() : CreatureScript("npc_stranglethorn_priestess_hurala") { }
+public:
+    quest_stranglethorn_bad_medicine() : QuestScript("quest_stranglethorn_bad_medicine") { }
 
-        bool OnGossipHello(Player* player, Creature* creature) override
+    void OnQuestStatusChange(Player* player, Quest const* /*quest*/, QuestStatus oldStatus, QuestStatus newStatus) override
+    {
+        if (oldStatus != QUEST_STATUS_INCOMPLETE || newStatus != QUEST_STATUS_COMPLETE || !player->IsInWorld())
+            return;
+
+        player->m_Events.AddLambdaEventAtOffset([player]()
         {
-            if (creature->IsQuestGiver())
-                player->PrepareQuestMenu(creature->GetGUID());
+            if (!player->IsInWorld() || player->GetSession()->PlayerLogout()
+                || (player->GetZoneId() != ZONE_NORTHERN_STRANGLETHORN && !sDBCManager.IsInArea(player->GetAreaId(), ZONE_NORTHERN_STRANGLETHORN)))
+                return;
 
-            if (player->GetQuestStatus(QUEST_SEE_RAPTOR_A) == QUEST_STATUS_INCOMPLETE || player->GetQuestStatus(QUEST_SEE_RAPTOR_H) == QUEST_STATUS_INCOMPLETE)
-                player->ADD_GOSSIP_ITEM_DB(player->GetDefaultGossipMenuForSource(creature), 0, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 1);
+            Quest const* hatched = sObjectMgr->GetQuestTemplate(QUEST_JUST_HATCHED);
+            if (!hatched || player->GetQuestStatus(QUEST_JUST_HATCHED) != QUEST_STATUS_NONE || player->GetQuestRewardStatus(QUEST_JUST_HATCHED))
+                return;
 
-            player->SEND_GOSSIP_MENU(player->GetGossipTextId(creature), creature->GetGUID());
-            return true;
-        }
+            // Every rule a quest giver would apply (level, race, chain, exclusive groups)
+            if (!player->CanTakeQuest(hatched, false))
+                return;
 
-        bool OnGossipSelect(Player* player, Creature* creature, uint32 /*sender*/, uint32 action) override
-        {
-            player->PlayerTalkClass->ClearMenus();
+            // The hatchling hatches and follows (wiki; 2010-11-24 [+42]: even when the pop-up fails on full bags); the egg's own use casts
+            // the same summon, whose slot replaces rather than doubles her
+            player->CastSpell(player, SPELL_SUMMON_QUESTGIVER_HATCHLING, true);
 
-            if (action == GOSSIP_ACTION_INFO_DEF + 1) // @Todo:: Event with teleport into Zul`Gurub
-                player->KilledMonsterCredit(NPC_CAPTURED_LASHTAIL_HATCHLING);
+            // The quest itself needs room for the egg; otherwise Sethman offers it
+            if (!player->CanAddQuest(hatched, true))
+                return;
 
-            player->CLOSE_GOSSIP_MENU();
-            return true;
-        }
+            player->AddQuestAndCheckCompletion(hatched, nullptr);
+            player->PlayerTalkClass->SendQuestGiverQuestDetails(hatched, player->GetGUID(), true);
+        }, 500);
+    }
 };
 
 void AddSC_stranglethorn_vale()
 {
-    new npc_yenniku();
     new creature_script<npc_stranglethorn_emerine>("npc_stranglethorn_emerine");
-    new npc_stranglethorn_priestess_hurala();
+    new quest_stranglethorn_bad_medicine();
 }

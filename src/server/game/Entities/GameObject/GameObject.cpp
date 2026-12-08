@@ -1191,15 +1191,15 @@ bool GameObject::ActivateToQuest(Player* target) const
     return false;
 }
 
-void GameObject::TriggeringLinkedGameObject(uint32 trapEntry, Unit* target)
+bool GameObject::TriggeringLinkedGameObject(uint32 trapEntry, Unit* target)
 {
     GameObjectTemplate const* trapInfo = sObjectMgr->GetGameObjectTemplate(trapEntry);
     if (!trapInfo || trapInfo->type != GAMEOBJECT_TYPE_TRAP)
-        return;
+        return false;
 
     SpellInfo const* trapSpell = sSpellMgr->GetSpellInfo(trapInfo->trap.spellId);
     if (!trapSpell)                                          // checked at load already
-        return;
+        return false;
 
     // The linked trap stands on this object, so it is looked for around the object and not around its user. With
     // the user as centre a trap whose spell has self range (0 yd) was found only by a user standing on the trap.
@@ -1235,8 +1235,37 @@ void GameObject::TriggeringLinkedGameObject(uint32 trapEntry, Unit* target)
     }
 
     // found correct GO
-    if (trapGO)
-        trapGO->CastSpell(target, trapInfo->trap.spellId);
+    if (!trapGO)
+        return false;
+
+    trapGO->CastSpell(target, trapInfo->trap.spellId);
+    return true;
+}
+
+// A chest's linked trap is created next to it only when a spell summons the chest (Spell::EffectSummonObjectWild,
+// EffectTransmitted, EffectSummonPersonalGameObject). Next to a chest from the gameobject table, a pool or a script
+// stands no trap object, TriggeringLinkedGameObject finds nothing and the trap named by the template never went off.
+// Spell::SendLoot calls this for such a chest once the open has made its loot: the chest casts the trap's spell
+// itself. It stands where the trap would, and the cast is the one a trap object makes (GameObject::CastSpell), with
+// its limits: without an owner the user is the original caster, so a spell with an enemy unit target (Entangling
+// Roots of the Warpwood Pods) fails its explicit target check and does nothing, for a trap object as for the chest.
+//  - Chests only. Goobers and spell focuses keep the search alone.
+//  - Not for a chest with a script or SmartAI: those were written while the trap was silent and do its work
+//    themselves (go_cat_figurine, go_shallow_grave, the Glittering Shell SmartAI), so both would fire. This tests
+//    for a script, not for what it does: a trapped chest that gets a ScriptName or AIName loses this cast.
+void GameObject::CastLinkedTrapSpell(Unit* target)
+{
+    if (GetGoType() != GAMEOBJECT_TYPE_CHEST)
+        return;
+
+    if (GetScriptId() || !GetGOInfo()->AIName.empty())
+        return;
+
+    GameObjectTemplate const* trapInfo = sObjectMgr->GetGameObjectTemplate(GetGOInfo()->chest.linkedTrapId);
+    if (!trapInfo || trapInfo->type != GAMEOBJECT_TYPE_TRAP || !trapInfo->trap.spellId)
+        return;
+
+    CastSpell(target, trapInfo->trap.spellId);              // returns when the spell does not exist
 }
 
 GameObject* GameObject::LookupFishingHoleAround(float range)

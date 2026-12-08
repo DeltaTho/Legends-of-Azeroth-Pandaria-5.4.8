@@ -11,6 +11,7 @@
 set(scripts_STAT_SRCS
   ${scripts_STAT_SRCS}
   Maelstrom/zone_kezan.cpp
+  Maelstrom/zone_kezan_escape.cpp
   Maelstrom/zone_lost_isles.cpp
   Maelstrom/zone_lost_isles_volcano.cpp
   Maelstrom/zone_deepholm.cpp

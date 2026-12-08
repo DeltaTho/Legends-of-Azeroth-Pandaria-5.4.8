@@ -1,0 +1,11 @@
+-- Lost Isles: The Enemy of My Enemy waits for all three cave quests again (walk LW1-W1; reverses 2026_12_12_44).
+--
+-- With "any one of three" (12_44) a player could hand in 14234 -> 14235 -> 14236 -> 14303 with Miner Troubles 14021 or Capturing
+-- the Unknown 14031 still open; 14303's reward moves him from phase mask 2 to 4 (conditions 25 / 4720 / 1-2), which hides
+-- Foreman Dampwick 35769 (mask 2, giver / ender of both) and the cave bunnies: those quests could then never be finished.
+-- Sourced: wiki The_Enemy_of_My_Enemy_(Lost_Isles) "previous = Miner Troubles, Capturing the Unknown, Orcs Can Write?";
+-- comment 2010-12-10 (could not take 14234 before the dead orc's quest - covers 14233); 14234's text ("deliver that dead orc's
+-- journal"). Both TDBs differ (any one of the three; 14031 / 14233 exclusive) and are not followed: their gate strands quests here.
+-- Core: Player::SatisfyQuestDependentPreviousQuests - group < 0 demands every member rewarded. The 14021 escort is therefore a
+-- gate; its recovery is Dampwick's "I need another miner" option (2026_12_12_21 + LI-C1's npc_Mechumide handler).
+UPDATE `quest_template_addon` SET `NextQuestID` = 14234, `ExclusiveGroup` = -14021 WHERE `ID` IN (14021, 14031, 14233);

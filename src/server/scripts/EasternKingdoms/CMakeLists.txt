@@ -166,8 +166,8 @@ set(scripts_STAT_SRCS
   EasternKingdoms/Uldaman/instance_uldaman.cpp
   EasternKingdoms/Uldaman/boss_archaedas.cpp
   EasternKingdoms/zone_swamp_of_sorrows.cpp
-  EasternKingdoms/zone_swamp_of_sorrows_bullet.cpp
   EasternKingdoms/zone_swamp_of_sorrows_bogpaddle.cpp
+  EasternKingdoms/zone_swamp_of_sorrows_bullet.cpp
   EasternKingdoms/SunwellPlateau/boss_eredar_twins.cpp
   EasternKingdoms/SunwellPlateau/boss_kiljaeden.cpp
   EasternKingdoms/SunwellPlateau/sunwell_plateau.h
@@ -177,7 +177,10 @@ set(scripts_STAT_SRCS
   EasternKingdoms/SunwellPlateau/boss_brutallus.cpp
   EasternKingdoms/SunwellPlateau/sunwell_plateau.cpp
   EasternKingdoms/SunwellPlateau/boss_felmyst.cpp
+  EasternKingdoms/zone_stranglethorn_zanzil.cpp
   EasternKingdoms/zone_stranglethorn_vale.cpp
+  EasternKingdoms/zone_stranglethorn_zg_visions.cpp
+  EasternKingdoms/zone_cape_of_stranglethorn.cpp
   EasternKingdoms/Deadmines/deadmines.h
   EasternKingdoms/Deadmines/deadmines.cpp
   EasternKingdoms/Deadmines/boss_admiral_ripsnarl.cpp
@@ -279,6 +282,8 @@ set(scripts_STAT_SRCS
   EasternKingdoms/zone_gilneas.cpp
   EasternKingdoms/zone_twilight_highlands.cpp
   EasternKingdoms/zone_vashjir.cpp
+  EasternKingdoms/zone_booty_bay_brashtide.cpp
+  EasternKingdoms/zone_gurubashi_arena.cpp
 )
 
 message("  -> Prepared: Eastern Kingdoms")

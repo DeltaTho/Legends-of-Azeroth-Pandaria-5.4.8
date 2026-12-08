@@ -7431,6 +7431,15 @@ uint32 ObjectMgr::GetXPForLevel(uint8 level) const
     return 0;
 }
 
+bool ObjectMgr::SetXPForLevel(uint8 level, uint32 xp)
+{
+    if (level >= _playerXPperLevel.size())
+        return false;
+
+    _playerXPperLevel[level] = xp;
+    return true;
+}
+
 void ObjectMgr::LoadPetNames()
 {
     uint32 oldMSTime = getMSTime();

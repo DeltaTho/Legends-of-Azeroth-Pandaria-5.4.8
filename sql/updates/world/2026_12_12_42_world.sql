@@ -1,0 +1,13 @@
+-- Lost Isles: a blown-up naga banner is gone until it respawns (dossier L3 F06, 24858 Bilgewater Cartel Represent).
+--
+-- GO 202133 Naga Banner (goober, quest 24858, 37 spawns, respawn 300 s) had addon flags 36 (NODESPAWN | 0x4): after use it
+-- stayed, and the goober cooldown was reset at deactivation, so one banner clicked ten times completed the quest and no banner
+-- was ever destroyed. Without NODESPAWN a used banner despawns until its 300 s respawn: one credit per banner, the banner
+-- visibly goes (the goblin banner 202134 still appears for 30 s where an ELM bunny stands under it - 29 of 37 at 0.1 yd; 6 have
+-- none within 10 yd).
+-- OURS, AGAINST BOTH TDBs: both sniffs keep 202133 at flags 36 (NODESPAWN). Supported only by the wiki ("Destroy ... Naga
+-- Banners, replacing them with Bilgewater Cartel Banners") and comments (banners blown up and replaced). Kept anyway (review
+-- round 1, M2): no data-only fix keeps NODESPAWN and stops one banner being used ten times - no condition type records which
+-- banner a player has used, and a GO SmartAI despawn on use would be the same visible change. Cost: a used banner is gone for
+-- every player for 300 s (37 banners, 10 per player).
+UPDATE `gameobject_template_addon` SET `flags` = 4 WHERE `entry` = 202133;

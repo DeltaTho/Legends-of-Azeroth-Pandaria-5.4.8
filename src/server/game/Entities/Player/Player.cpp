@@ -25908,6 +25908,10 @@ void Player::SendInitialPacketsAfterAddToMap()
     if (HasAuraType(SPELL_AURA_MOD_ROOT))
         SetRooted(true, true);
 
+    // SMSG_SET_FORCED_REACTIONS: at login the forced-reaction auras are loaded (and the packet sent) before the client has
+    // a world, and a far teleport may drop the client's list; resend the full list now (after UpdateZone's area auras)
+    m_reputationMgr->SendForceReactions();
+
     SendAurasForTarget(this);
     SendEnchantmentDurations();                             // must be after add to map
     SendItemDurations();                                    // must be after add to map

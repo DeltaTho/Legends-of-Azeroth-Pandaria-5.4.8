@@ -11,6 +11,8 @@
 set(scripts_STAT_SRCS
   ${scripts_STAT_SRCS}
   Kalimdor/zone_stonetalon_mountains.cpp
+  Kalimdor/zone_stonetalon_fortress.cpp
+  Kalimdor/zone_stonetalon_battlescar.cpp
   Kalimdor/zone_silithus.cpp
   Kalimdor/zone_moonglade.cpp
   Kalimdor/RazorfenDowns/razorfen_downs.cpp
@@ -128,6 +130,21 @@ set(scripts_STAT_SRCS
   Kalimdor/zone_bloodmyst_isle.cpp
   Kalimdor/zone_thunder_bluff.cpp
   Kalimdor/zone_azshara.cpp
+  Kalimdor/zone_azshara_a1.cpp
+  Kalimdor/zone_azshara_a2.cpp
+  Kalimdor/zone_azshara_a3.cpp
+  Kalimdor/zone_azshara_b1.cpp
+  Kalimdor/zone_azshara_b2.cpp
+  Kalimdor/zone_azshara_b3.cpp
+  Kalimdor/zone_azshara_b4.cpp
+  Kalimdor/zone_azshara_b5.cpp
+  Kalimdor/zone_azshara_b6.cpp
+  Kalimdor/zone_azshara_c1.cpp
+  Kalimdor/zone_azshara_c2.cpp
+  Kalimdor/zone_azshara_c3.cpp
+  Kalimdor/zone_azshara_d1.cpp
+  Kalimdor/zone_azshara_d2.cpp
+  Kalimdor/zone_azshara_c4.cpp
   Kalimdor/RazorfenKraul/razorfen_kraul.h
   Kalimdor/RazorfenKraul/instance_razorfen_kraul.cpp
   Kalimdor/RazorfenKraul/razorfen_kraul.cpp
@@ -147,6 +164,7 @@ set(scripts_STAT_SRCS
   Kalimdor/zone_dustwallow_marsh.cpp
   Kalimdor/zone_winterspring.cpp
   Kalimdor/zone_thousand_needles.cpp
+  Kalimdor/zone_ashenvale_vehicles.cpp
   Kalimdor/zone_ashenvale.cpp
   Kalimdor/zone_teldrassil.cpp
   Kalimdor/OnyxiasLair/boss_onyxia.cpp

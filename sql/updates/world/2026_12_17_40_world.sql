@@ -1,0 +1,25 @@
+-- Azshara K: chests whose linked trap stays switched off.
+--
+-- Core commit "Core/GameObjects: A trapped chest casts its linked trap's spell when no trap object stands next to it" lets a
+-- chest from the gameobject table cast the spell of the trap its template names in data7. Until then these traps
+-- never fired. For the four templates below the newly live trap would be harmful or absurd where it stands today,
+-- so their link is cleared and they stay as silent as before. Nothing else of the templates changes.
+-- To switch one back on in a later pass on its zone: set data7 to the trap entry given here.
+--
+-- chest entry / name                 spawns  zone               trap (data7)                    trap spell
+-- 176213 Blood of Heroes             20      Eastern Plaguel.   176214 Blood of Heroes          17200 Call of the Hero
+--     Summons 1-2 Fallen Hero (10996, level 58-60 elite, faction 14) on the opener. The zone is level 40-45 here,
+--     the chest is open to every passer-by (lock 43, no quest needed) and playerbots loot it.
+-- 123214 Duskwood Chest              1       Westfall           124072 Duskwood Chest           9991 Touch of Zanzil
+-- 129127 Gallywix's Lockbox          2       Northern Barrens   130126 Gallywix's Lockbox       9991 Touch of Zanzil
+--     -15 Agility for 7 days, kept through death. The rogue quests these chests belonged to are gone (2359 has no
+--     starter, nothing wants item 8073), so nothing would send a player to the cure either.
+-- 178246 Practice Lockbox            2       Redridge Mountains 123334 The Punisher (DND)       10017 Frost Hold
+--     46-52 frost damage and a 10 s root on everything attackable within 20 yd, dealt in the opener's name. Quest
+--     NPC Messner (43270) stands 1.8 yd and 5.1 yd from the two boxes. The boxes are empty and lockpicking is no
+--     longer a skill.
+--
+-- Left on with the same trap 123334: 123333 Buccaneer's Strongbox (1 spawn, Northern Barrens, only a hostile pirate
+-- in range).
+
+UPDATE `gameobject_template` SET `data7` = 0 WHERE `entry` IN (176213, 123214, 129127, 178246) AND `type` = 3;

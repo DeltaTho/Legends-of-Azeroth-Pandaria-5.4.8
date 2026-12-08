@@ -1,0 +1,11 @@
+-- Lost Isles: The Enemy of My Enemy opens after any one of Miner Troubles, Capturing the Unknown or Orcs Can Write?
+-- (review round 1, W2; supersedes the 14234 half of 2026_12_12_20).
+--
+-- Sourced: both TDBs (4.4.2, 12.1.0) - 14021 NextQuestID 14234 in a negative group of its own (-14031), 14031 / 14233 NextQuestID
+-- 14234 in the positive group 14031. Read by this core (Player::SatisfyQuestDependentPreviousQuests) that is "any one of the
+-- three". Only the wiki (The_Enemy_of_My_Enemy_(Lost_Isles), previous = all three) asks for all three; comment 2010-12-10 covers
+-- 14233 alone; Wowhead MoP Classic's series leaves 14021 out. Coordinator ruling: follow the TDBs, so the untested escort is
+-- not a hard gate on the rest of the island.
+-- Ours: ExclusiveGroup 0 on all three instead of the TDBs' positive group 14031, which would make 14031 and 14233 exclude each
+-- other (contradicted by the 2010-12-10 comment and by both being needed for the journal hand-off text).
+UPDATE `quest_template_addon` SET `NextQuestID` = 14234, `ExclusiveGroup` = 0 WHERE `ID` IN (14021, 14031, 14233);

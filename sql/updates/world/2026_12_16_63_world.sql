@@ -1,0 +1,23 @@
+-- Azshara, Blacken the Skies (24430): the Talrendis Glaive Throwers can hit the wind rider, and it survives a glaive.
+-- Section C3, dossier C7-valormok-offensive (24430 claim 8; the dossier had this as working, it was not).
+--
+-- Valormok Wind Rider 36793 had unit_flags 768 (IMMUNE_TO_PC | IMMUNE_TO_NPC); both TDBs (12.1.0, 4.4.2) have 0.
+-- With IMMUNE_TO_NPC no creature may attack it (Unit::IsValidAttackTarget), so a glaive only ever hurt the pilot.
+-- It was also level 1 (42 health). TDB 4.4.2 creature_template_difficulty has it at level 20, HealthModifier 1, the same
+-- as the Grounded Wind Rider 36900 it is mounted from; nothing rescales a summoned vehicle to its summoner
+-- (Spell::EffectSummonType only sets the faction). Level 20 is 484 health in this core's creature_classlevelstats
+-- (expansion column 0, as 36900 here; the TDB's HealthScalingExpansion 2 has no usable value at this level in the table).
+-- Throw Glaive 69517 -> 69519 does 329 within 5 yd of where the target was: the first glaive leaves the wind rider at
+-- about a third to a half (229-326 after its armor), the second kills it, and out of combat it regenerates 1 % every
+-- 2 s, the rate of a creature a player owns (RegenHealth 1; Unit::RegenerateHealth).
+-- Wowhead: "Watch your health meter to make sure you havent been hit with their flying blades. If you have, you can go
+-- back and get a new mount" (2011-05-13), "You dont need to get a new mount if you take damage. The mounts will heal"
+-- (2012-12-26), "a Glaive flying at you from a Glaive Thrower is kinda cool but you're probably dead if you see one ...
+-- You can just stay out of their range" (2012-05-16).
+--
+-- When a thrower opens fire: it cannot fly, so it never starts on a flyer more than 3 yd above or below it
+-- (Creature::CanStartAttack); what it reacts to is the seated pilot, within about 20 yd and under about 10 yd above it
+-- (aggro distance for his level, elevation at most 30 degrees). The glaive lands on pilot and wind rider alike. A bomb
+-- does not draw fire: it kills the thrower outright (2249 against 1668 health). Low flying means damage; a pilot who
+-- stays high is not shot at.
+UPDATE `creature_template` SET `unit_flags` = 0, `minlevel` = 20, `maxlevel` = 20 WHERE `entry` = 36793;
