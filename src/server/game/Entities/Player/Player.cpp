@@ -29,6 +29,7 @@
 #include "CellImpl.h"
 #include "Channel.h"
 #include "ChannelMgr.h"
+#include "CharacterCache.h"
 #include "CharacterDatabaseCleaner.h"
 #include "Chat.h"
 #include "CinematicMgr.h"
@@ -5020,6 +5021,12 @@ void Player::DeleteFromDB(ObjectGuid playerguid, uint32 accountId, bool updateRe
         sWorld->UpdateRealmCharCount(accountId);
 
     sWorld->DeleteCharacterNameData(playerguid);
+
+    if (CharacterCacheEntry const* cache = sCharacterCache->GetCharacterCacheByGuid(playerguid))
+    {
+        std::string const name = cache->Name;
+        sCharacterCache->DeleteCharacterCacheEntry(playerguid, name);
+    }
 }
 
 /**
@@ -29485,20 +29492,27 @@ void Player::ResetTimeSync()
 {
     m_timeSyncTimer = 0;
     m_timeSyncClient = 0;
-    m_timeSyncServer = getMSTime();
+    m_timeSyncQueue.clear();
 }
 
 void Player::SendTimeSync()
 {
-    m_timeSyncQueue.push(m_movementCounter++);
+    // An in-process bot has no remote clock or socket. ResetTimeSync leaves its timer stopped.
+    if (GetSession()->IsBot())
+        return;
+
+    // Keep at most one minute of unanswered probes per client.
+    if (m_timeSyncQueue.size() == 6)
+        m_timeSyncQueue.pop_front();
+    uint32 const counter = m_movementCounter++;
+    m_timeSyncQueue.push_back({counter, getMSTime()});
 
     WorldPacket data(SMSG_TIME_SYNC_REQ, 4);
-    data << uint32(m_timeSyncQueue.back());
+    data << counter;
     GetSession()->SendPacket(&data);
 
     // Schedule next sync in 10 sec
     m_timeSyncTimer = 10000;
-    m_timeSyncServer = getMSTime();
 
     // #8: no client means no reply - the 60 s offline session after a socket close is not a cheater.
     if (m_timeSyncQueue.size() > 3 && !GetSession()->PlayerDisconnected())
@@ -30288,10 +30302,9 @@ std::string Player::GetMapAreaAndZoneString()
     std::string zoneName = "Unknown";
     if (AreaTableEntry const* area = sAreaTableStore.LookupEntry(areaId))
     {
-        int locale = GetSession()->GetSessionDbcLocale();
-        areaName = area->area_name[locale];
+        areaName = area->area_name;
         if (AreaTableEntry const* zone = sAreaTableStore.LookupEntry(area->ParentAreaID))
-            zoneName = zone->area_name[locale];
+            zoneName = zone->area_name;
     }
 
     std::ostringstream str;
