@@ -71,3 +71,8 @@ There is one branch, `main`: `playerbot-beta` plus everything of this fork. It c
 fork's `playerbot` branch up to its commit of 2026-12-03. Where that branch uses the name of
 one of our SQL updates, ours is `NAME_world_local.sql`; a database that applied ours under the
 old name needs `contrib/sync/2026_12_07_rename_applied_updates.sql` once before its next start.
+
+On 2026-12-08 the history of `main` was rewritten once; the files are the same except for comments. A
+clone made before that date needs `git fetch` and `git reset --hard origin/main`. A database that applied
+our updates before that date needs `contrib/sync/2026_12_08_rehash_changed_comments.sql` once before its
+next start, otherwise the updater applies eight of them again.
