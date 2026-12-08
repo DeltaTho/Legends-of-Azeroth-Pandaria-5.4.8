@@ -18,7 +18,8 @@ sniffs, other cores, video evidence, or retail references.
 The first pass is being developed and tested from the Horde's perspective, and later follow-up
 passes will be required to test and validate the Alliance's perspective.
 
-The final implementation of these quests is being ported forward to Legion (7.3.5).
+The final implementation of these quests is being ported forward to Legion (7.3.5):
+[DeltaTho/LegionCore-Reforged](https://github.com/DeltaTho/LegionCore-Reforged).
 Most testing and final polish is being applied there.  A backport log exists,
  but is not being implemented at this time.
 
